@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="直播美妆商品比价原型：把到手价、规格、赠品、运费和直播机制放在同一张清单里。"
+    />
+    <title>同款比价｜LIVE OFFSET</title>
+    <link rel="stylesheet" href="./styles.css?v=20261125-17" />
+    <link rel="stylesheet" href="./comparison.css?v=studio-finish" />
+  </head>
+  <body>
+    <a class="skip-link" href="#mechanism">跳到比价结果</a>
+    <header class="site-header">
+      <a class="wordmark" href="./" aria-label="LIVE OFFSET 首页">
+        <img class="brand-sticker" src="./assets/tray-stickers/wordmark.webp" alt="LIVE OFFSET" width="81" height="54" />
+        <span class="wordmark-sub"><span>直播比价</span><span>研究所</span></span>
+      </a>
+      <p class="snapshot-pill" role="status">
+        <span class="pulse-dot" aria-hidden="true"></span>
+        演示模式 · 模拟报价
+      </p>
+      <nav class="main-nav" aria-label="主要导航">
+        <a href="./#offers">直播货架</a>
+        <a href="#mechanism" aria-current="page">同款比价</a>
+        <a href="./#method">怎么比</a>
+        <button class="compare-launch" type="button" data-view-basket aria-controls="compareSelection">
+          比价篮
+          <span class="compare-count" data-compare-count aria-label="已选择 0 件">0</span>
+        </button>
+      </nav>
+    </header>
+
+    <main class="comparison-workflow results-page" id="top">
+      <a class="results-back" href="./#offers">← 返回直播货架</a>
+      <form class="search-entry results-search" action="./results.html" method="get">
+        <label class="demo-a11y" for="offerSearch">商品名或分享链接</label>
+        <div class="demo-search-row">
+          <div class="search-line">
+            <span class="search-lens" aria-hidden="true"></span>
+            <input id="offerSearch" name="q" type="search" placeholder="商品名或分享链接" autocomplete="off" required />
+          </div>
+          <button class="search-submit" type="submit">搜索同款 <span aria-hidden="true">↗</span></button>
+        </div>
+      </form>
+        <section class="demo-results" id="mechanism" aria-labelledby="mechanism-title">
+          <header class="demo-results-header">
+            <div>
+              <h1 id="mechanism-title" tabindex="-1">同款比价</h1>
+              <p id="matchSummary" hidden></p>
+            </div>
+            <fieldset class="room-order" id="roomSortControl" hidden>
+              <legend class="demo-a11y">直播间排序</legend>
+              <label><input class="demo-a11y" type="radio" name="order" value="heat" checked /><span>按热度</span></label>
+              <label><input class="demo-a11y" type="radio" name="order" value="followers" /><span>按粉丝数</span></label>
+            </fieldset>
+          </header>
+
+          <div id="searchFeedback" class="demo-feedback" hidden></div>
+          <p id="workflowStatus" class="demo-a11y" role="status" aria-atomic="true"></p>
+
+          <div class="demo-room-list" id="roomList" hidden></div>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>LIVE OFFSET / 直播美妆比价实验</p>
+      <p>
+        课程演示 · 直播间、报价与商品链接均为模拟数据。
+      </p>
+      <a href="#top">回到顶部 ↑</a>
+    </footer>
+
+    <aside class="comparison-dock comparison-workflow" id="compareSelection" aria-labelledby="selectionTitle" hidden>
+      <div class="dock-inner">
+        <div class="dock-summary">
+          <div class="dock-basket" id="dockBasket" aria-hidden="true">
+            <div class="dock-basket-items" id="basketItems"></div>
+          </div>
+          <div>
+            <h2 id="selectionTitle" tabindex="-1">比价篮 <span id="selectionCount">0 / 3</span></h2>
+            <p id="selectionHint">选 2–3 条机制</p>
+          </div>
+        </div>
+        <ul class="dock-choices" id="selectionItems" hidden></ul>
+        <button class="dock-receipt" id="generateReceipt" type="button" data-open-compare disabled>生成小票 <span aria-hidden="true">↗</span></button>
+      </div>
+    </aside>
+
+    <dialog class="modal modal--compare paper-dialog" id="compareDialog" aria-labelledby="compareDialogTitle">
+      <div class="paper-dialog-shell">
+        <button class="icon-button paper-dialog-close" type="button" data-close-dialog aria-label="关闭比价小票">×</button>
+        <div id="compareDialogBody"></div>
+      </div>
+    </dialog>
+
+    <script type="module" src="./workflow.js?v=studio-finish"></script>
+  </body>
+</html>

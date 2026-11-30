@@ -1,613 +1,326 @@
-import { CATEGORIES, META, OFFERS, PLATFORMS } from "./data.js";
-import {
-  compareStats,
-  completeness,
-  discountPercent,
-  filterOffers,
-  formatMoney,
-  sortOffers,
-  unitPrice,
-} from "./logic.js";
+import { offers, products } from "./demo-data.js";
+import { isAvailable, resultUrl } from "./comparison.js";
 
-const MAX_COMPARE = 3;
-const STORAGE_KEY = "live-offset-first-version-selection";
-const DEFAULT_SELECTION = ["TB-T003", "TB-T007"];
-const IMAGE_MAP = {
-  "TB-T003": "./assets/products/tb-t003.webp",
-  "TB-T007": "./assets/products/tb-t007.webp",
-  "TB-T008": "./assets/products/tb-t008.webp",
-  "TB-T031": "./assets/products/tb-t031.webp",
-  "DY-T05": "./assets/products/dy-t05.webp",
-  "TB-T136": "./assets/products/tb-t136.webp",
-  "TB-T132": "./assets/products/tb-t132.webp",
-  "TB-T104": "./assets/products/tb-t104.webp",
-  "TB-T021": "./assets/products/tb-t021.webp",
-};
-const offersById = new Map(OFFERS.map((offer) => [offer.id, offer]));
+const pageUrl = new URL(window.location.href);
+const legacyOffer = pageUrl.searchParams.get("offer");
+if (legacyOffer) window.location.replace(resultUrl({ offer: legacyOffer }, pageUrl));
 
-const elements = {
-  grid: document.querySelector("#productGrid"),
-  resultCount: document.querySelector("#resultCount"),
-  search: document.querySelector("#offerSearch"),
-  platform: document.querySelector("#platformFilter"),
-  sort: document.querySelector("#sortFilter"),
-  receiptItems: document.querySelector("#receiptItems"),
-  receiptSummary: document.querySelector("#receiptSummary"),
-  receiptAction: document.querySelector(".receipt-action"),
-  countLabels: document.querySelectorAll("[data-compare-count]"),
-  offerDialog: document.querySelector("#offerDialog"),
-  offerDialogContent: document.querySelector("#offerDialogContent"),
-  compareDialog: document.querySelector("#compareDialog"),
-  compareDialogBody: document.querySelector("#compareDialogBody"),
-  toastRegion: document.querySelector("#toastRegion"),
-};
+const currentOffers = offers.filter(isAvailable);
+document.getElementById("demoOfferCount").textContent = currentOffers.length;
+document.getElementById("demoRoomCount").textContent = new Set(currentOffers.map((offer) => offer.roomId)).size;
+document.getElementById("demoGiftCount").textContent = currentOffers.filter((offer) => offer.gifts.length).length;
 
-const state = {
-  query: "",
-  category: "全部",
-  platform: "全部平台",
-  sort: "heat",
-  selectedIds: restoreSelection(),
-};
+const shelf = document.getElementById("shelfProducts");
+for (const product of products.filter((item) => item.image && currentOffers.some((offer) => offer.productId === item.id))) {
+  const item = document.createElement("li");
+  const link = document.createElement("a");
+  link.href = resultUrl({ product: product.id }, pageUrl);
 
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
+  const image = document.createElement("img");
+  image.src = product.image;
+  image.alt = "";
+  image.loading = "lazy";
+
+  const description = document.createElement("div");
+  const category = document.createElement("small");
+  category.textContent = product.category;
+  const name = document.createElement("strong");
+  name.textContent = product.name;
+  const arrow = document.createElement("span");
+  arrow.setAttribute("aria-hidden", "true");
+  arrow.textContent = "↗";
+  description.append(category, name, arrow);
+  link.append(image, description);
+  item.append(link);
+  shelf.append(item);
 }
 
-function restoreSelection() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    if (Array.isArray(saved)) {
-      return [...new Set(saved.filter((id) => offersById.has(id)))].slice(0, MAX_COMPARE);
+const form = document.getElementById("offerSearchForm");
+const input = form.elements.q;
+form.querySelector(".demo-examples").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-search-example]");
+  if (!button) return;
+  input.value = button.dataset.searchExample === "link"
+    ? `【演示商品】澄光屏障修护精华 ${resultUrl({ offer: "repair-refill" }, pageUrl)}`
+    : button.dataset.searchExample;
+  form.requestSubmit();
+});
+
+function stickerOutline(image) {
+  const canvas = document.createElement("canvas");
+  canvas.height = 128;
+  canvas.width = Math.round(canvas.height * image.naturalWidth / image.naturalHeight);
+  const context = canvas.getContext("2d");
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const { width, height } = canvas;
+  const { data } = context.getImageData(0, 0, width, height);
+  const outline = [];
+  for (let y = 0; y < height; y += 1) {
+    // The first and last opaque runs capture the limits without counting stray pixels.
+    let left = width;
+    let right = -1;
+    for (let x = 1; x < width - 1; x += 1) {
+      const alpha = (y * width + x) * 4 + 3;
+      if (data[alpha - 4] < 100 || data[alpha] < 100 || data[alpha + 4] < 100) continue;
+      left = Math.min(left, x);
+      right = x;
     }
-  } catch {
-    // Storage failures must not block the page.
-  }
-  return [...DEFAULT_SELECTION];
-}
-
-function persistSelection() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.selectedIds));
-  } catch {
-    // Keep the current in-memory state.
-  }
-}
-
-function selectedOffers() {
-  return state.selectedIds.map((id) => offersById.get(id)).filter(Boolean);
-}
-
-function visibleOffers() {
-  return sortOffers(
-    filterOffers(OFFERS, {
-      query: state.query,
-      category: state.category,
-      platform: state.platform,
-    }),
-    state.sort,
-  );
-}
-
-function artMarkup(offer, variant = "card") {
-  const image = IMAGE_MAP[offer.id];
-  return `
-    <figure class="offer-media offer-media--${escapeHtml(variant)}">
-      ${
-        image
-          ? `<img
-              class="offer-photo"
-              src="${image}"
-              alt="${escapeHtml(offer.name)}商品图"
-              loading="${variant === "detail" ? "eager" : "lazy"}"
-              decoding="async"
-              draggable="false"
-            />`
-          : ""
-      }
-      <svg class="offer-art offer-art--fallback" viewBox="0 0 220 280" aria-hidden="true">
-        <use href="#art-${escapeHtml(offer.art)}"></use>
-      </svg>
-      <figcaption class="photo-credit">真实商品图</figcaption>
-    </figure>
-  `;
-}
-
-function renderOffers() {
-  const offers = visibleOffers();
-  elements.resultCount.textContent = String(offers.length);
-  elements.grid.setAttribute("aria-busy", "false");
-
-  if (!offers.length) {
-    elements.grid.innerHTML = `
-      <div class="empty-grid" role="status">
-        <h3>这层货架暂时是空的</h3>
-        <p>清空关键词或切换筛选条件后再试。</p>
-      </div>
-    `;
-    return;
-  }
-
-  elements.grid.innerHTML = offers
-    .map((offer) => {
-      const selected = state.selectedIds.includes(offer.id);
-      const discount = discountPercent(offer.officialPrice, offer.price);
-      const perUnit = unitPrice(offer.price, offer.capacity);
-      const info = completeness(offer);
-
-      return `
-        <article
-          class="offer-card ${selected ? "is-selected" : ""}"
-          style="--p-accent:${escapeHtml(offer.accent)}"
-          data-offer-id="${escapeHtml(offer.id)}"
-          data-testid="offer-card-${escapeHtml(offer.id)}"
-        >
-          <div class="offer-visual">
-            <span class="offer-platform">${escapeHtml(offer.platform)} / ${offer.officialStore ? "官方店" : "直播页"}</span>
-            ${
-              discount
-                ? `<span class="offer-saving" aria-label="比参考官方价低 ${discount}%">${discount}%<br />OFF</span>`
-                : `<span class="offer-saving is-unknown" aria-label="参考官方价未核验">官方价<br />待核</span>`
-            }
-            ${artMarkup(offer)}
-            <span class="offer-variant">${escapeHtml(offer.variant)}</span>
-          </div>
-          <div class="offer-body">
-            <p class="offer-kicker"><span>${escapeHtml(offer.brand)}</span><span>${escapeHtml(offer.categoryLabel)}</span></p>
-            <h3 class="offer-title">${escapeHtml(offer.name)}</h3>
-            <p class="offer-room" title="${escapeHtml(offer.room)}">${escapeHtml(offer.room)}</p>
-            <div class="offer-price-row">
-              <strong class="offer-price">${formatMoney(offer.price)}</strong>
-              <span class="offer-official">${
-                Number.isFinite(offer.officialPrice)
-                  ? `参考 ${formatMoney(offer.officialPrice)}`
-                  : "官方价未核验"
-              }</span>
-            </div>
-            <p class="offer-unit">${
-              perUnit
-                ? `${formatMoney(perUnit)} / ${escapeHtml(offer.unit)}`
-                : "单位价：规格未标明"
-            }</p>
-            <div class="offer-facts">
-              <span class="offer-fact">规格 ${escapeHtml(offer.spec)}</span>
-              <span class="offer-fact">赠品 ${offer.giftCount} 件</span>
-              <span class="offer-fact ${info.issues.length ? "offer-fact--warning" : ""}">${escapeHtml(info.label)}</span>
-            </div>
-            <div class="offer-actions">
-              <button
-                class="compare-toggle"
-                type="button"
-                data-toggle-compare="${escapeHtml(offer.id)}"
-                aria-pressed="${selected}"
-                aria-label="${selected ? "从比价清单移除" : "加入比价清单"} ${escapeHtml(offer.name)}"
-              >
-                ${selected ? "已放入比价清单 ✓" : "加入比价清单 +"}
-              </button>
-              <button
-                class="details-button"
-                type="button"
-                data-detail="${escapeHtml(offer.id)}"
-                aria-label="查看 ${escapeHtml(offer.name)} 的完整直播机制"
-                title="查看完整机制"
-              >详情</button>
-            </div>
-          </div>
-        </article>
-      `;
-    })
-    .join("");
-  bindImageFallbacks();
-}
-
-function bindImageFallbacks() {
-  elements.grid.querySelectorAll(".offer-photo").forEach((image) => {
-    const markFallback = () => image.closest(".offer-media")?.classList.add("is-fallback");
-    image.addEventListener("error", markFallback, { once: true });
-    if (image.complete && image.naturalWidth === 0) markFallback();
-  });
-}
-
-function renderSelectionUi() {
-  const selected = selectedOffers();
-  const count = selected.length;
-
-  elements.countLabels.forEach((label) => {
-    label.textContent = String(count);
-    label.setAttribute("aria-label", `已选择 ${count} 件`);
-    label.classList.remove("is-bumping");
-    requestAnimationFrame(() => label.classList.add("is-bumping"));
-    window.setTimeout(() => label.classList.remove("is-bumping"), 260);
-  });
-
-  if (!count) {
-    elements.receiptItems.innerHTML = `
-      <div class="receipt-empty">
-        <div>
-          <span aria-hidden="true">＋</span>
-          <p>从货架选 2–3 件商品，这里会自动生成本地比价小票。</p>
-        </div>
-      </div>
-    `;
-    elements.receiptSummary.innerHTML = "";
-  } else {
-    elements.receiptItems.innerHTML = selected
-      .map(
-        (offer) => `
-          <div class="receipt-item">
-            <span class="receipt-item-name">${escapeHtml(offer.name)}</span>
-            <strong class="receipt-item-price">${formatMoney(offer.price)}</strong>
-            <span class="receipt-item-meta">${escapeHtml(offer.spec)} · ${offer.giftCount} 件赠品</span>
-            <button class="receipt-remove" type="button" data-remove-compare="${escapeHtml(offer.id)}" aria-label="从比价清单移除 ${escapeHtml(offer.name)}">移除</button>
-          </div>
-        `,
-      )
-      .join("");
-
-    const stats = compareStats(selected);
-    elements.receiptSummary.innerHTML = `
-      <div class="summary-row"><span>已选</span><strong>${count} / ${MAX_COMPARE} 件</strong></div>
-      <div class="summary-row"><span>到手价合计</span><strong>${formatMoney(stats.total)}</strong></div>
-      ${
-        count >= 2
-          ? `<div class="summary-row summary-row--accent"><span>最低与最高相差</span><strong>${formatMoney(stats.spread)}</strong></div>`
-          : ""
-      }
-      <div class="summary-row summary-row--strong"><span>下一步</span><strong>${count >= 2 ? "核对规格与赠品" : "再选 1 件"}</strong></div>
-    `;
-  }
-
-  elements.receiptAction.disabled = count < 2;
-  updateCompareButtons();
-}
-
-function updateCompareButtons() {
-  document.querySelectorAll("[data-toggle-compare]").forEach((button) => {
-    const id = button.dataset.toggleCompare;
-    const selected = state.selectedIds.includes(id);
-    button.setAttribute("aria-pressed", String(selected));
-    button.textContent = selected ? "已放入比价清单 ✓" : "加入比价清单 +";
-    button.setAttribute("aria-label", `${selected ? "从比价清单移除" : "加入比价清单"} ${offersById.get(id)?.name ?? "商品"}`);
-    button.closest(".offer-card")?.classList.toggle("is-selected", selected);
-  });
-
-  document.querySelectorAll("[data-dialog-toggle]").forEach((button) => {
-    const selected = state.selectedIds.includes(button.dataset.dialogToggle);
-    button.textContent = selected ? "从比价清单移除" : "加入比价清单";
-    button.setAttribute("aria-pressed", String(selected));
-  });
-}
-
-function setCompareSelection(id) {
-  if (!offersById.has(id)) return false;
-  const index = state.selectedIds.indexOf(id);
-
-  if (index >= 0) {
-    state.selectedIds.splice(index, 1);
-    renderSelectionUi();
-    persistSelection();
-    announce(`${offersById.get(id).name} 已移出比价清单`);
-    return true;
-  }
-
-  if (state.selectedIds.length >= MAX_COMPARE) {
-    announce(`比价清单最多放 ${MAX_COMPARE} 件商品，请先移除一件。`);
-    return false;
-  }
-
-  state.selectedIds.push(id);
-  renderSelectionUi();
-  persistSelection();
-  announce(`${offersById.get(id).name} 已加入比价清单`);
-  return true;
-}
-
-function openOfferDetail(id) {
-  const offer = offersById.get(id);
-  if (!offer) return;
-  const info = completeness(offer);
-  const selected = state.selectedIds.includes(offer.id);
-  const discount = discountPercent(offer.officialPrice, offer.price);
-  const perUnit = unitPrice(offer.price, offer.capacity);
-
-  elements.offerDialogContent.innerHTML = `
-    <div class="modal-header">
-      <div>
-        <p class="eyebrow">OFFER DETAIL / ${escapeHtml(offer.id)}</p>
-        <h2 id="offerDialogTitle">${escapeHtml(offer.name)}</h2>
-      </div>
-      <button class="icon-button" type="button" data-close-dialog aria-label="关闭商品详情">×</button>
-    </div>
-    <div class="detail-layout" style="--p-accent:${escapeHtml(offer.accent)}">
-      <div class="detail-art-panel">
-        ${artMarkup(offer, "detail")}
-        <span class="offer-platform">${escapeHtml(offer.platform)} / ${escapeHtml(offer.room)}</span>
-      </div>
-      <div class="detail-copy">
-        <p class="offer-kicker"><span>${escapeHtml(offer.brand)}</span><span>${escapeHtml(offer.categoryLabel)}</span></p>
-        <h2>${escapeHtml(offer.variant)}</h2>
-        <p class="detail-subline">${escapeHtml(offer.id)} · ${escapeHtml(offer.room)} · 历史快照</p>
-        <div class="detail-price-grid">
-          <div class="detail-price-cell"><span>直播到手价</span><strong>${formatMoney(offer.price)}</strong></div>
-          <div class="detail-price-cell"><span>参考官方价</span><strong>${Number.isFinite(offer.officialPrice) ? formatMoney(offer.officialPrice) : "未核验"}</strong></div>
-          <div class="detail-price-cell"><span>优惠幅度</span><strong>${discount ? `${discount}%` : "待核"}</strong></div>
-        </div>
-        <section class="detail-section">
-          <h3>直播机制原文</h3>
-          <p>${escapeHtml(offer.mechanism)}</p>
-        </section>
-        <section class="detail-section">
-          <h3>规格与单位价</h3>
-          <p>${escapeHtml(offer.spec)}；${perUnit ? `约 ${formatMoney(perUnit)} / ${escapeHtml(offer.unit)}。` : "页面未标明可统一比较的容量。"}</p>
-        </section>
-        <section class="detail-section">
-          <h3>赠品与履约</h3>
-          <p>${escapeHtml(offer.giftDetails || "未记录赠品。")}；${escapeHtml(offer.shipping)}。</p>
-        </section>
-        <section class="detail-section">
-          <h3>信息完整度 · ${escapeHtml(info.label)}</h3>
-          <ul class="issue-list">
-            ${
-              info.issues.length
-                ? info.issues.map((issue) => `<li>${escapeHtml(issue)}</li>`).join("")
-                : `<li class="is-clear">当前记录的四项关键信息均已核验</li>`
-            }
-          </ul>
-        </section>
-        <div class="detail-actions">
-          <button class="primary-button" type="button" data-dialog-toggle="${escapeHtml(offer.id)}" aria-pressed="${selected}">
-            ${selected ? "从比价清单移除" : "加入比价清单"}
-            <span aria-hidden="true">${selected ? "−" : "+"}</span>
-          </button>
-          <button class="secondary-button" type="button" data-close-dialog>关闭详情</button>
-        </div>
-      </div>
-    </div>
-  `;
-  elements.offerDialog.showModal();
-}
-
-function openCompare() {
-  const selected = selectedOffers().sort((a, b) => a.price - b.price);
-  if (selected.length < 2) {
-    elements.compareDialogBody.innerHTML = `
-      <div class="compare-empty">
-        <div>
-          <h3>再选一件商品，才能并排看差异</h3>
-          <p>先关闭这张清单，从货架加入至少 2 件。页面会保留你的选择。</p>
-        </div>
-      </div>
-    `;
-  } else {
-    const stats = compareStats(selected);
-    const gapCount = selected.reduce((count, offer) => count + completeness(offer).issues.length, 0);
-    elements.compareDialogBody.innerHTML = `
-      <div class="compare-insights">
-        <div class="insight-box"><span>本组最低到手价</span><strong>${formatMoney(stats.min)}</strong></div>
-        <div class="insight-box"><span>组内价差（最高 − 最低）</span><strong>${formatMoney(stats.spread)}</strong></div>
-        <div class="insight-box"><span>仍需核验的信息点</span><strong>${gapCount}</strong></div>
-      </div>
-      <div class="compare-table-wrap">
-        <table class="compare-table">
-          <thead>
-            <tr><th scope="col">商品 / 直播间</th><th scope="col">到手价</th><th scope="col">参考价与价差</th><th scope="col">规格 / 单位价</th><th scope="col">赠品 / 履约</th><th scope="col">信息完整度</th></tr>
-          </thead>
-          <tbody>
-            ${selected
-              .map((offer) => {
-                const discount = discountPercent(offer.officialPrice, offer.price);
-                const perUnit = unitPrice(offer.price, offer.capacity);
-                const info = completeness(offer);
-                return `
-                  <tr>
-                    <td data-label="商品 / 直播间"><div class="table-product"><strong>${escapeHtml(offer.name)}</strong><span>${escapeHtml(offer.platform)} · ${escapeHtml(offer.room)}</span></div></td>
-                    <td data-label="到手价"><strong class="table-price">${formatMoney(offer.price)}</strong></td>
-                    <td data-label="参考价与价差">${Number.isFinite(offer.officialPrice) ? formatMoney(offer.officialPrice) : "未核验"}${discount ? `<span class="table-note">少 ${formatMoney(offer.officialPrice - offer.price)} / ${discount}%</span>` : `<span class="table-note">无法计算可靠价差</span>`}</td>
-                    <td data-label="规格 / 单位价">${escapeHtml(offer.spec)}<span class="table-note">${perUnit ? `${formatMoney(perUnit)} / ${escapeHtml(offer.unit)}` : "规格未标明，暂不可比"}</span></td>
-                    <td data-label="赠品 / 履约">${offer.giftCount} 件<span class="table-note">${escapeHtml(offer.shipping)}</span></td>
-                    <td data-label="信息完整度">${escapeHtml(info.label)}<span class="table-note">${escapeHtml(info.issues.join("、") || "关键字段完整")}</span></td>
-                  </tr>
-                `;
-              })
-              .join("")}
-          </tbody>
-        </table>
-      </div>
-      <p class="receipt-disclaimer">${escapeHtml(META.note)}</p>
-    `;
-  }
-  elements.compareDialog.showModal();
-}
-
-function announce(message) {
-  const toast = document.createElement("div");
-  toast.className = "toast";
-  toast.textContent = message;
-  elements.toastRegion.replaceChildren(toast);
-  window.setTimeout(() => toast.classList.add("is-leaving"), 2300);
-  window.setTimeout(() => toast.remove(), 2560);
-}
-
-function animateIntoReceipt(id) {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const card = document.querySelector(`[data-offer-id="${CSS.escape(id)}"]`);
-  const art = card?.querySelector(".offer-media");
-  const target = document.querySelector(".receipt-paper");
-  if (!art || !target || target.offsetParent === null) return;
-  const sourceRect = art.getBoundingClientRect();
-  const targetRect = target.getBoundingClientRect();
-  const clone = document.createElement("div");
-  clone.className = "fly-clone";
-  clone.style.left = "0";
-  clone.style.top = "0";
-  clone.style.width = `${sourceRect.width}px`;
-  clone.style.height = `${sourceRect.height}px`;
-  clone.style.transform = `translate(${sourceRect.left}px, ${sourceRect.top}px)`;
-  clone.innerHTML = art.outerHTML;
-  document.body.append(clone);
-  requestAnimationFrame(() => {
-    clone.style.transform = `translate(${targetRect.left + targetRect.width * 0.35}px, ${targetRect.top + 26}px) scale(.24) rotate(9deg)`;
-    clone.style.opacity = "0.18";
-  });
-  window.setTimeout(() => clone.remove(), 760);
-}
-
-function toggleFromEvent(event) {
-  const id = event.target.closest("[data-toggle-compare]")?.dataset.toggleCompare;
-  if (!id) return;
-  const wasSelected = state.selectedIds.includes(id);
-  const updated = setCompareSelection(id);
-  if (updated) {
-    renderOffers();
-    document.querySelector(`[data-toggle-compare="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
-    if (!wasSelected) animateIntoReceipt(id);
-  }
-}
-
-function bindCatalogEvents() {
-  elements.search.addEventListener("input", (event) => {
-    state.query = event.target.value;
-    renderOffers();
-  });
-
-  document.querySelector(".category-filter").addEventListener("click", (event) => {
-    const button = event.target.closest("[data-category]");
-    if (!button) return;
-    state.category = button.dataset.category;
-    document.querySelectorAll("[data-category]").forEach((chip) => {
-      const active = chip === button;
-      chip.classList.toggle("is-active", active);
-      chip.setAttribute("aria-pressed", String(active));
-    });
-    renderOffers();
-  });
-
-  elements.platform.addEventListener("change", (event) => {
-    state.platform = event.target.value;
-    renderOffers();
-  });
-
-  elements.sort.addEventListener("change", (event) => {
-    state.sort = event.target.value;
-    renderOffers();
-  });
-
-  elements.grid.addEventListener("click", (event) => {
-    if (event.target.closest("[data-toggle-compare]")) {
-      toggleFromEvent(event);
-      return;
+    if (right >= 0) {
+      const row = (y + 0.5) / height - 0.5;
+      outline.push([(left - 0.5 - width / 2) / height, row], [(right + 1.5 - width / 2) / height, row]);
     }
-    const detailButton = event.target.closest("[data-detail]");
-    if (detailButton) openOfferDetail(detailButton.dataset.detail);
-  });
-
-  elements.receiptItems.addEventListener("click", (event) => {
-    const id = event.target.closest("[data-remove-compare]")?.dataset.removeCompare;
-    if (!id) return;
-    setCompareSelection(id);
-    renderOffers();
-    (elements.receiptItems.querySelector("[data-remove-compare]") || elements.receiptItems).focus({
-      preventScroll: true,
-    });
-  });
-}
-
-function bindDialogs() {
-  document.addEventListener("click", (event) => {
-    if (event.target.closest("[data-open-compare]")) openCompare();
-
-    const closeButton = event.target.closest("[data-close-dialog]");
-    if (closeButton) closeButton.closest("dialog")?.close();
-
-    const detailToggle = event.target.closest("[data-dialog-toggle]");
-    if (detailToggle) {
-      setCompareSelection(detailToggle.dataset.dialogToggle);
-      updateCompareButtons();
-      renderOffers();
-      detailToggle.textContent = state.selectedIds.includes(detailToggle.dataset.dialogToggle)
-        ? "从比价清单移除"
-        : "加入比价清单";
-    }
-  });
-
-  [elements.offerDialog, elements.compareDialog].forEach((dialog) => {
-    dialog.addEventListener("click", (event) => {
-      if (event.target === dialog) dialog.close();
-    });
-  });
+  }
+  return outline;
 }
 
 function bindHeroDrag() {
-  const stage = document.querySelector("[data-draggable-stage]");
-  if (!stage) return;
-  let active = null;
-  let pointerId = null;
-  let startX = 0;
-  let startY = 0;
-  let baseTransform = "";
-  const keyboardState = new WeakMap();
+  const tray = document.querySelector("[data-tray-interior]");
+  const items = [...tray.querySelectorAll("[data-drag-item]")];
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const outlines = new Map();
+  const drops = new WeakMap();
+  const wiggles = new WeakMap();
+  const steps = new Map([
+    ["ArrowLeft", [-1, 0]], ["ArrowRight", [1, 0]],
+    ["ArrowUp", [0, -1]], ["ArrowDown", [0, 1]],
+  ]);
+  const angles = new Map(items.map((item) => [
+    item, parseFloat(getComputedStyle(item).getPropertyValue("--tray-angle")),
+  ]));
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const radians = (degrees) => degrees * Math.PI / 180;
+  let radius = 0;
+  let topLayer = items.length;
+  let drag;
 
-  stage.addEventListener("pointerdown", (event) => {
-    const item = event.target.closest("[data-drag-item]");
-    if (!item || event.button !== 0) return;
-    event.preventDefault();
-    active = item;
-    pointerId = event.pointerId;
-    startX = event.clientX;
-    startY = event.clientY;
-    item.style.animation = "none";
-    baseTransform = getComputedStyle(item).transform;
-    if (baseTransform === "none") baseTransform = "";
-    item.classList.add("is-dragging");
-    item.setPointerCapture?.(event.pointerId);
-  });
+  function fit(item, x, y, turn = 0, scale = 1) {
+    const { clientWidth: width, clientHeight: height } = tray;
+    const itemHeight = item.offsetHeight;
+    const halfRatio = item.offsetWidth / (2 * itemHeight);
+    const outline = outlines.get(item) ?? [
+      [-halfRatio, -0.5], [halfRatio, -0.5],
+      [halfRatio, 0.5], [-halfRatio, 0.5],
+    ];
+    const angle = radians(angles.get(item) + turn);
+    const cos = Math.cos(angle) * itemHeight * scale;
+    const sin = Math.sin(angle) * itemHeight * scale;
+    let left = Infinity;
+    let right = -Infinity;
+    let top = Infinity;
+    let bottom = -Infinity;
+    const points = outline.map(([u, v]) => {
+      const px = u * cos - v * sin;
+      const py = u * sin + v * cos;
+      left = Math.min(left, px);
+      right = Math.max(right, px);
+      top = Math.min(top, py);
+      bottom = Math.max(bottom, py);
+      return [px, py];
+    });
+    const gap = 2;
+    const minX = gap - left;
+    const maxX = width - gap - right;
+    const minY = gap - top;
+    const maxY = height - gap - bottom;
+    let cx = clamp(x, minX, maxX);
+    let cy = clamp(y, minY, maxY);
 
-  stage.addEventListener("pointermove", (event) => {
-    if (!active) return;
-    active.style.transform = `translate(${event.clientX - startX}px, ${
-      event.clientY - startY
-    }px) ${baseTransform}`;
-  });
+    // At a curved corner, slide the visible edge inward along the rim's normal.
+    if (radius > gap && (cx + left < radius || cx + right > width - radius)
+      && (cy + top < radius || cy + bottom > height - radius)) {
+      let correctionX = 0;
+      let correctionY = 0;
+      let largest = 0;
+      for (const [px, py] of points) {
+        const localX = cx + px;
+        const localY = cy + py;
+        const dx = localX - clamp(localX, radius, width - radius);
+        const dy = localY - clamp(localY, radius, height - radius);
+        const distance = Math.hypot(dx, dy);
+        const outside = distance - (radius - gap);
+        if (outside <= largest) continue;
+        largest = outside;
+        correctionX = dx * outside / distance;
+        correctionY = dy * outside / distance;
+      }
+      cx = clamp(cx - correctionX, minX, maxX);
+      cy = clamp(cy - correctionY, minY, maxY);
+    }
+    return { x: cx, y: cy, turn, scale, wallX: x - cx, wallY: y - cy };
+  }
 
-  const finish = () => {
-    if (active && pointerId !== null) {
-      try {
-        active.releasePointerCapture?.(pointerId);
-      } catch {
-        // The browser may have released the pointer already.
+  function paint(item, pose) {
+    const { clientWidth, clientHeight } = tray;
+    item.style.setProperty("--tray-x", `${pose.x / clientWidth * 100}%`);
+    item.style.setProperty("--tray-y", `${pose.y / clientHeight * 100}%`);
+    item.style.setProperty("--tray-turn", `${pose.turn}deg`);
+    item.style.setProperty("--tray-scale", pose.scale);
+  }
+
+  function keepItemsInside() {
+    if (!tray.clientWidth || !tray.clientHeight) return;
+    radius = parseFloat(getComputedStyle(tray).borderTopLeftRadius);
+    for (const item of items) {
+      if (item === drag?.item || drops.has(item)) continue;
+      paint(item, fit(item, item.offsetLeft, item.offsetTop));
+    }
+  }
+
+  function cancelDrop(item) {
+    const frame = drops.get(item);
+    if (frame === undefined) return;
+    cancelAnimationFrame(frame);
+    drops.delete(item);
+  }
+
+  function liftToFront(item) {
+    item.style.setProperty("--tray-layer", ++topLayer);
+  }
+
+  function nearbyItem(item) {
+    const bounds = item.getBoundingClientRect();
+    let neighbor;
+    let strongestOverlap = 0.12;
+    for (const candidate of items) {
+      if (candidate === item) continue;
+      const other = candidate.getBoundingClientRect();
+      const sharedWidth = Math.max(0, Math.min(bounds.right, other.right) - Math.max(bounds.left, other.left));
+      const sharedHeight = Math.max(0, Math.min(bounds.bottom, other.bottom) - Math.max(bounds.top, other.top));
+      const overlap = sharedWidth * sharedHeight / Math.min(bounds.width * bounds.height, other.width * other.height);
+      if (overlap > strongestOverlap) {
+        strongestOverlap = overlap;
+        neighbor = candidate;
       }
     }
-    active?.classList.remove("is-dragging");
-    active = null;
-    pointerId = null;
-  };
-  stage.addEventListener("pointerup", finish);
-  stage.addEventListener("pointercancel", finish);
+    return neighbor;
+  }
 
-  stage.addEventListener("keydown", (event) => {
-    const item = event.target.closest("[data-drag-item]");
-    if (!item || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
+  function showContact(pose, force) {
+    if (force <= 0) {
+      tray.classList.remove("is-rim-pressed");
       return;
     }
+    const horizontal = Math.abs(pose.wallX) >= Math.abs(pose.wallY);
+    tray.dataset.rimSide = horizontal ? (pose.wallX < 0 ? "left" : "right") : (pose.wallY < 0 ? "top" : "bottom");
+    const along = horizontal ? pose.y / tray.clientHeight : pose.x / tray.clientWidth;
+    tray.style.setProperty("--rim-contact-position", `${along * 100}%`);
+    tray.style.setProperty("--rim-contact-strength", 0.25 + force * 0.65);
+    tray.classList.add("is-rim-pressed");
+  }
+
+  tray.addEventListener("pointerdown", (event) => {
+    const item = event.target.closest("[data-drag-item]");
+    if (!item || drag || event.button !== 0) return;
     event.preventDefault();
-    const current = keyboardState.get(item) || {
-      x: 0,
-      y: 0,
-      base: getComputedStyle(item).transform === "none" ? "" : getComputedStyle(item).transform,
+    const bounds = tray.getBoundingClientRect();
+    const x = item.offsetLeft;
+    const y = item.offsetTop;
+    cancelDrop(item);
+    wiggles.get(item)?.cancel();
+    const pose = fit(item, x, y, 0, reduceMotion.matches ? 1 : 1.025);
+    drag = {
+      item, pointerId: event.pointerId, pose,
+      grabX: event.clientX - bounds.left - pose.x,
+      grabY: event.clientY - bounds.top - pose.y,
+      lastX: event.clientX,
+      moved: false,
     };
-    if (event.key === "ArrowLeft") current.x -= 10;
-    if (event.key === "ArrowRight") current.x += 10;
-    if (event.key === "ArrowUp") current.y -= 10;
-    if (event.key === "ArrowDown") current.y += 10;
-    keyboardState.set(item, current);
-    item.style.animation = "none";
-    item.style.transform = `translate(${current.x}px, ${current.y}px) ${current.base}`;
+    paint(item, pose);
+    liftToFront(item);
+    item.classList.add("is-dragging");
+    item.setPointerCapture(event.pointerId);
   });
+
+  tray.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== drag?.pointerId) return;
+    const { item, grabX, grabY, lastX } = drag;
+    const bounds = tray.getBoundingClientRect();
+    const x = event.clientX - bounds.left - grabX;
+    const y = event.clientY - bounds.top - grabY;
+    drag.moved ||= Math.abs(x - drag.pose.x) + Math.abs(y - drag.pose.y) > 2;
+    const still = reduceMotion.matches;
+    const freeTurn = still ? 0 : clamp((event.clientX - lastX) * 0.38, -5, 5);
+    const freeScale = still ? 1 : 1.025;
+    const first = fit(item, x, y, freeTurn, freeScale);
+    const force = clamp(Math.hypot(first.wallX, first.wallY) / 34, 0, 1);
+    const direction = Math.sign(Math.abs(first.wallX) >= Math.abs(first.wallY) ? first.wallX : -first.wallY);
+    const turn = still ? 0 : freeTurn * (1 - force) + direction * force * 9;
+    drag.pose = fit(item, x, y, turn, still ? 1 : freeScale - force * 0.035);
+    paint(item, drag.pose);
+    showContact(first, force);
+    drag.lastX = event.clientX;
+  });
+
+  function settle(event) {
+    if (event.pointerId !== drag?.pointerId) return;
+    const { item, moved, pose } = drag;
+    drag = undefined;
+    item.classList.remove("is-dragging");
+    showContact(pose, 0);
+    const wallDistance = Math.hypot(pose.wallX, pose.wallY);
+    const kick = reduceMotion.matches ? 0 : Math.min(wallDistance, 7);
+    const rim = fit(item, pose.x + pose.wallX, pose.y + pose.wallY);
+    const finish = wallDistance > 0 ? fit(item,
+      rim.x - pose.wallX / wallDistance * kick,
+      rim.y - pose.wallY / wallDistance * kick,
+    ) : rim;
+    if (reduceMotion.matches) {
+      paint(item, finish);
+      return;
+    }
+
+    const started = performance.now();
+    function rebound(now) {
+      const time = clamp((now - started) / 280, 0, 1);
+      const spring = Math.exp(-5.5 * time) * Math.cos(time * 8.7);
+      paint(item, time === 1 ? fit(item, finish.x, finish.y) : fit(item,
+        finish.x + (pose.x - finish.x) * spring,
+        finish.y + (pose.y - finish.y) * spring,
+        pose.turn * spring,
+        1 + (pose.scale - 1) * spring - Math.sin(Math.PI * time) * 0.014,
+      ));
+      if (time < 1) drops.set(item, requestAnimationFrame(rebound));
+      else drops.delete(item);
+    }
+    drops.set(item, requestAnimationFrame(rebound));
+
+    const neighbor = moved && nearbyItem(item);
+    if (neighbor && !drops.has(neighbor)) {
+      wiggles.get(neighbor)?.cancel();
+      wiggles.set(neighbor, neighbor.querySelector("img").animate([
+        { transform: "none" },
+        { transform: "rotate(1.3deg) scale(.97)", offset: 0.32 },
+        { transform: "rotate(-.5deg) scale(.989)", offset: 0.68 },
+        { transform: "none" },
+      ], { duration: 240, easing: "ease-out" }));
+    }
+  }
+
+  tray.addEventListener("pointerup", settle);
+  tray.addEventListener("pointercancel", settle);
+  tray.addEventListener("lostpointercapture", settle);
+  tray.addEventListener("keydown", (event) => {
+    const item = event.target.closest("[data-drag-item]");
+    const step = steps.get(event.key);
+    if (!item || !step || drag) return;
+    event.preventDefault();
+    cancelDrop(item);
+    liftToFront(item);
+    paint(item, fit(item, item.offsetLeft + step[0] * 12, item.offsetTop + step[1] * 12));
+  });
+
+  for (const item of items) {
+    const image = item.querySelector("img");
+    image.decode().then(() => {
+      const outline = stickerOutline(image);
+      if (outline.length) outlines.set(item, outline);
+      keepItemsInside();
+    }).catch(() => {
+      // Keep the item's rectangular bounds if its artwork cannot be measured.
+    });
+  }
+  keepItemsInside();
+  new ResizeObserver(keepItemsInside).observe(tray);
 }
 
 function bindReveal() {
@@ -630,14 +343,5 @@ function bindReveal() {
   revealItems.forEach((item) => observer.observe(item));
 }
 
-function initialize() {
-  renderOffers();
-  renderSelectionUi();
-  bindCatalogEvents();
-  bindDialogs();
-  bindHeroDrag();
-  bindReveal();
-  document.title = `LIVE OFFSET｜${OFFERS.length} 件直播美妆比价`;
-}
-
-initialize();
+bindHeroDrag();
+bindReveal();

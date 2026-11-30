@@ -8,7 +8,8 @@
       content="直播美妆商品比价原型：把到手价、规格、赠品、运费和直播机制放在同一张清单里。"
     />
     <title>LIVE OFFSET｜直播美妆比价</title>
-    <link rel="stylesheet" href="./styles.css?v=20261124-15" />
+    <link rel="stylesheet" href="./styles.css?v=tray-contact" />
+    <link rel="stylesheet" href="./comparison.css?v=studio-finish" />
   </head>
   <body>
     <a class="skip-link" href="#offers">跳到直播货架</a>
@@ -130,16 +131,13 @@
       </a>
       <p class="snapshot-pill" role="status">
         <span class="pulse-dot" aria-hidden="true"></span>
-        历史快照 · 2026.11.18
+        演示模式 · 模拟报价
       </p>
       <nav class="main-nav" aria-label="主要导航">
         <a href="#offers">直播货架</a>
-        <a href="#mechanism">同款比价</a>
+        <a href="./results.html">同款比价</a>
         <a href="#method">怎么比</a>
-        <button class="compare-launch" type="button" data-open-compare>
-          比价清单
-          <span class="compare-count" data-compare-count aria-label="已选择 0 件">0</span>
-        </button>
+        <a class="compare-launch" href="./results.html">比价清单</a>
       </nav>
     </header>
 
@@ -155,37 +153,46 @@
           </p>
           <div class="hero-actions">
             <a class="primary-button" href="#offers">
-              逛今晚直播货架
+              逛直播货架
               <span aria-hidden="true">↘</span>
             </a>
-            <button class="text-button" type="button" data-open-compare>
+            <a class="text-button" href="./results.html">
               先看我的比价清单
               <span aria-hidden="true">→</span>
-            </button>
+            </a>
           </div>
-          <dl class="hero-stats" aria-label="数据集概况">
-            <div><dt>192</dt><dd>条报价</dd></div>
-            <div><dt>05</dt><dd>个直播间</dd></div>
-            <div><dt>123</dt><dd>条含赠品</dd></div>
+          <dl class="hero-stats" aria-label="演示数据概况">
+            <div><dt id="demoOfferCount">—</dt><dd>条模拟报价</dd></div>
+            <div><dt id="demoRoomCount">—</dt><dd>个演示直播间</dd></div>
+            <div><dt id="demoGiftCount">—</dt><dd>条含赠品</dd></div>
           </dl>
         </div>
 
-        <div class="beauty-basket reveal" data-draggable-stage aria-label="装着三张可拖动美妆贴纸的购物篮">
-          <div class="hero-stickers">
-            <figure class="hero-product" tabindex="0" data-drag-item aria-label="海蓝之谜奇迹面霜，可拖动；聚焦后使用方向键移动">
+        <div class="beauty-basket reveal" data-draggable-stage role="group" aria-label="美妆购物托盘">
+          <div class="hero-stickers" data-tray-interior>
+            <figure class="hero-product hero-product--la-mer" tabindex="0" data-drag-item aria-label="海蓝之谜奇迹面霜，可拖动；聚焦后使用方向键移动">
               <img src="./assets/tray-stickers/tb-t003.webp" alt="海蓝之谜奇迹面霜手绘贴纸" draggable="false" />
             </figure>
-            <figure class="hero-product" tabindex="0" data-drag-item aria-label="卡诗黑钻护发精油，可拖动；聚焦后使用方向键移动">
+            <figure class="hero-product hero-product--kerastase" tabindex="0" data-drag-item aria-label="卡诗黑钻护发精油，可拖动；聚焦后使用方向键移动">
               <img src="./assets/tray-stickers/tb-t031.webp" alt="卡诗黑钻护发精油手绘贴纸" draggable="false" />
             </figure>
-            <figure class="hero-product" tabindex="0" data-drag-item aria-label="兰蔻菁纯面霜，可拖动；聚焦后使用方向键移动">
+            <figure class="hero-product hero-product--lancome" tabindex="0" data-drag-item aria-label="兰蔻菁纯面霜，可拖动；聚焦后使用方向键移动">
               <img src="./assets/tray-stickers/tb-t007.webp" alt="兰蔻菁纯面霜手绘贴纸" draggable="false" />
+            </figure>
+            <figure class="hero-product hero-product--bobbi-brown" tabindex="0" data-drag-item aria-label="Bobbi Brown 唇釉，可拖动；聚焦后使用方向键移动">
+              <img src="./assets/tray-stickers/bobbi-brown-lip.webp" alt="Bobbi Brown 唇釉手绘贴纸" draggable="false" />
+            </figure>
+            <figure class="hero-product hero-product--ysl" tabindex="0" data-drag-item aria-label="YSL 黑金气垫，可拖动；聚焦后使用方向键移动">
+              <img src="./assets/tray-stickers/ysl-black-cushion.webp" alt="YSL 黑金气垫手绘贴纸" draggable="false" />
+            </figure>
+            <figure class="hero-product hero-product--super-cedar" tabindex="0" data-drag-item aria-label="Byredo Super Cedar 香水，可拖动；聚焦后使用方向键移动">
+              <img src="./assets/tray-stickers/byredo-super-cedar.webp" alt="Byredo Super Cedar 香水手绘贴纸" draggable="false" />
             </figure>
           </div>
 
           <p class="drag-hint">
             <span aria-hidden="true">✥</span>
-            拖一拖，换个摆法
+            拿起商品，放进托盘
           </p>
         </div>
       </section>
@@ -203,98 +210,25 @@
         </div>
       </div>
 
-      <section class="catalog" id="offers" aria-labelledby="offers-title">
-        <header class="section-heading reveal">
-          <div>
-            <h2 id="offers-title">直播货架</h2>
-          </div>
-          <p class="section-intro">
-            搜索或筛选直播报价，选 2–3 件加入比价清单。
-          </p>
-        </header>
-
-        <div class="filter-shell reveal">
-          <label class="search-field">
-            <span>搜索品牌 / 商品 / 直播间</span>
-            <input
-              id="offerSearch"
-              type="search"
-              placeholder="例如：面霜、兰蔻、李佳琦"
-              autocomplete="off"
-              data-testid="offer-search"
-            />
-          </label>
-          <div class="category-filter" role="group" aria-label="按品类筛选">
-            <button class="filter-chip is-active" type="button" data-category="全部" aria-pressed="true">全部</button>
-            <button class="filter-chip" type="button" data-category="护肤" aria-pressed="false">护肤</button>
-            <button class="filter-chip" type="button" data-category="彩妆" aria-pressed="false">彩妆</button>
-            <button class="filter-chip" type="button" data-category="香氛" aria-pressed="false">香氛</button>
-            <button class="filter-chip" type="button" data-category="护发" aria-pressed="false">护发</button>
-          </div>
-          <label class="select-field">
-            <span>平台</span>
-            <select id="platformFilter" data-testid="platform-filter">
-              <option>全部平台</option>
-              <option>淘宝</option>
-              <option>抖音</option>
-            </select>
-          </label>
-          <label class="select-field">
-            <span>排序</span>
-            <select id="sortFilter">
-              <option value="heat">热度优先</option>
-              <option value="priceAsc">到手价从低到高</option>
-              <option value="savingDesc">价差从高到低</option>
-            </select>
-          </label>
-        </div>
-
-        <p class="result-line" role="status" aria-live="polite">
-          找到 <strong id="resultCount">9</strong> 件商品
-          <span class="result-note">数据为历史快照，不代表当前可成交价格</span>
-        </p>
-
-        <div class="catalog-layout catalog-layout--single">
-          <div class="product-grid" id="productGrid" aria-busy="false"></div>
-
-          <aside class="compare-receipt reveal" aria-labelledby="receipt-title" hidden>
-            <div class="receipt-paper">
-              <header class="receipt-title-row">
-                <div>
-                  <p class="receipt-overline">COMPARE RECEIPT</p>
-                  <h3 id="receipt-title">我的比价小票</h3>
-                </div>
-                <span class="receipt-number">#A1122</span>
-              </header>
-              <p class="receipt-date-line">
-                <span>数据快照日</span><time datetime="2026-11-18">2026.11.18</time>
-              </p>
-              <div class="receipt-items" id="receiptItems" tabindex="-1"></div>
-              <div class="receipt-summary" id="receiptSummary"></div>
-              <button class="receipt-action" type="button" data-open-compare disabled>
-                展开完整比价
-                <span aria-hidden="true">↗</span>
-              </button>
-              <p class="receipt-disclaimer">
-                * 这里的数字用于辅助阅读机制，不构成购买建议。
-              </p>
-              <div class="receipt-barcode receipt-barcode--large" aria-hidden="true"></div>
+      <section class="catalog comparison-workflow" id="offers" aria-labelledby="offers-title">
+        <header class="section-heading shelf-heading">
+          <h2 id="offers-title">直播货架</h2>
+          <form class="search-entry demo-search" id="offerSearchForm" action="./results.html" method="get">
+            <label class="demo-a11y" for="offerSearch">商品名或分享链接</label>
+            <div class="demo-search-row">
+              <div class="search-line">
+                <span class="search-lens" aria-hidden="true"></span>
+                <input id="offerSearch" name="q" type="search" required placeholder="商品名或分享链接" autocomplete="off" />
+              </div>
+              <button class="search-submit" type="submit">搜索同款 <span aria-hidden="true">↗</span></button>
             </div>
-          </aside>
-        </div>
-      </section>
-
-      <section class="mechanism-section" id="mechanism" aria-labelledby="mechanism-title">
-        <header class="mechanism-heading reveal">
-          <div>
-            <h2 id="mechanism-title">同款机制小票</h2>
-          </div>
-          <label class="mechanism-select">
-            <span>商品</span>
-            <select id="mechanismProduct"></select>
-          </label>
+            <div class="demo-examples">
+              <button class="demo-example" type="button" data-search-example="澄光修护">试搜「澄光修护」</button>
+              <button class="demo-example" type="button" data-search-example="link">使用演示链接</button>
+            </div>
+          </form>
         </header>
-        <div id="mechanismReceipt" class="mechanism-receipt" aria-live="polite"></div>
+        <ul id="shelfProducts" class="shelf-product-list" aria-label="直播货架商品"></ul>
       </section>
 
       <section class="method" id="method" aria-labelledby="method-title">
@@ -304,15 +238,15 @@
         <div class="method-grid">
           <article class="method-card reveal">
             <h3>规格一样吗？</h3>
-            <p>30ml 的精华和 50ml 的精华，不该只比两个大数字。能统一的商品，直接看每毫升 / 每克成本。</p>
+            <p>把应付价和运费加起来，除以正装与已确认的同款赠品总量。用每毫升成本比较不同套装。</p>
           </article>
           <article class="method-card reveal">
-            <h3>赠品能估价吗？</h3>
-            <p>数量多不等于价值高。未知容量、随机色号和空包装都应被标记，而不是自动加进“已省”。</p>
+            <h3>赠品有什么不同？</h3>
+            <p>化妆包、面膜等其他赠品单独列在小票上。小票会提示哪些赠品只在所选的一条机制里出现。</p>
           </article>
           <article class="method-card reveal">
             <h3>条件够得着吗？</h3>
-            <p>会员价、首单资格、限时券和运费险都可能改变到手成本。资格不明确时，保留问号。</p>
+            <p>领券、会员资格和运费都可能改变到手成本。遇到缺失信息，小票会标出待核对的内容。</p>
           </article>
         </div>
       </section>
@@ -321,33 +255,13 @@
     <footer class="site-footer">
       <p>LIVE OFFSET / 直播美妆比价实验</p>
       <p>
-        数据来自历史直播快照，商品图来自公开商品图检索并人工核对；购买前请复核最新商品页与订单页。
+        课程演示 · 直播间、报价与商品链接均为模拟数据。
       </p>
       <a href="#top">回到顶部 ↑</a>
     </footer>
 
-    <dialog class="modal modal--offer" id="offerDialog" aria-labelledby="offerDialogTitle">
-      <div class="modal-shell" id="offerDialogContent"></div>
-    </dialog>
-
-    <dialog class="modal modal--compare" id="compareDialog" aria-labelledby="compareDialogTitle">
-      <div class="modal-shell modal-shell--wide">
-        <div class="modal-header">
-          <div>
-            <p class="eyebrow">FINAL CHECK / 04</p>
-            <h2 id="compareDialogTitle">完整比价清单</h2>
-          </div>
-          <button class="icon-button" type="button" data-close-dialog aria-label="关闭比价清单">×</button>
-        </div>
-        <div id="compareDialogBody"></div>
-      </div>
-    </dialog>
-
-    <div class="toast-region" aria-live="polite" aria-atomic="true" id="toastRegion"></div>
 
 
-    <script src="./assets/data-v4.js"></script>
-    <script type="module" src="./mechanism.js"></script>
-    <script type="module" src="./app.js?v=hero-stickers"></script>
+    <script type="module" src="./app.js?v=tray-contact"></script>
   </body>
 </html>
