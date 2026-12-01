@@ -23,7 +23,9 @@
         演示模式 · 模拟报价
       </p>
       <nav class="main-nav" aria-label="主要导航">
+        <a href="./#top">首页</a>
         <a href="./#offers">直播货架</a>
+        <a href="./#popularProducts">热门商品</a>
         <a href="#mechanism" aria-current="page">同款比价</a>
         <a href="./#method">怎么比</a>
         <button class="compare-launch" type="button" data-view-basket aria-controls="compareSelection">
@@ -46,6 +48,7 @@
         </div>
       </form>
         <section class="demo-results" id="mechanism" aria-labelledby="mechanism-title">
+          <section class="product-detail-card" id="productDetail" hidden aria-label="商品详情"></section>
           <header class="demo-results-header">
             <div>
               <h1 id="mechanism-title" tabindex="-1">同款比价</h1>
@@ -55,8 +58,14 @@
               <legend class="demo-a11y">直播间排序</legend>
               <label><input class="demo-a11y" type="radio" name="order" value="heat" checked /><span>按热度</span></label>
               <label><input class="demo-a11y" type="radio" name="order" value="followers" /><span>按粉丝数</span></label>
+              <label><input class="demo-a11y" type="radio" name="order" value="unit" /><span>按折算单价</span></label>
+              <label><input class="demo-a11y" type="radio" name="order" value="price" /><span>按到手价</span></label>
             </fieldset>
           </header>
+          <div class="demo-filterbar" id="offerFilters" hidden>
+            <label><input id="officialOnly" type="checkbox"> 只看官方</label>
+            <label>平台 <select id="platformFilter"><option value="全部">全部</option></select></label>
+          </div>
 
           <div id="searchFeedback" class="demo-feedback" hidden></div>
           <p id="workflowStatus" class="demo-a11y" role="status" aria-atomic="true"></p>

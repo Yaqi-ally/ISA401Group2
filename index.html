@@ -134,7 +134,9 @@
         演示模式 · 模拟报价
       </p>
       <nav class="main-nav" aria-label="主要导航">
+        <a href="#top" aria-current="page">首页</a>
         <a href="#offers">直播货架</a>
+        <a href="#popularProducts">热门商品</a>
         <a href="./results.html">同款比价</a>
         <a href="#method">怎么比</a>
         <a class="compare-launch" href="./results.html">比价清单</a>
@@ -228,6 +230,18 @@
             </div>
           </form>
         </header>
+        <nav class="catalog-categories" id="categoryEntrances" aria-label="品类入口"></nav>
+        <section class="catalog-highlight" aria-label="推荐商品">
+          <article><h3>近期性价比之王</h3><ul id="bestValueProducts" class="shelf-product-list"></ul></article>
+          <article><h3>热门商品</h3><ul id="popularProducts" class="shelf-product-list"></ul></article>
+        </section>
+        <div class="catalog-controls" aria-label="商品筛选和排序">
+          <label>品类 <select id="catalogCategory"><option value="全部">全部</option></select></label>
+          <label>品牌 <select id="catalogBrand"><option value="全部">全部</option></select></label>
+          <label>平台 <select id="catalogPlatform"><option value="全部">全部</option></select></label>
+          <label>价格 <select id="catalogPrice"><option value="全部">不限</option><option value="0-300">¥300 以下</option><option value="300-1000">¥300–¥1000</option><option value="1000-999999">¥1000 以上</option></select></label>
+          <label>排序 <select id="catalogSort"><option value="heat">热度</option><option value="unit">最低折算单价</option><option value="spread">价差</option></select></label>
+        </div>
         <ul id="shelfProducts" class="shelf-product-list" aria-label="直播货架商品"></ul>
       </section>
 

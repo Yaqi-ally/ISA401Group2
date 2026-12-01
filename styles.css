@@ -2734,7 +2734,20 @@ select:focus-visible,
   }
 
   .main-nav a {
-    display: none;
+    display: inline-flex;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .main-nav {
+    grid-column: 1 / -1;
+    width: 100%;
+    max-width: 100%;
+    gap: 18px;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    padding: 4px 0 8px;
+    scrollbar-width: thin;
   }
 
   .hero {

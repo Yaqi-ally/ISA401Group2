@@ -1,5 +1,5 @@
 import { offers, products } from "./demo-data.js";
-import { isAvailable, resultUrl } from "./comparison.js";
+import { getRoom, heatRate, isAvailable, measureOffer, offersForProduct, resultUrl } from "./comparison.js";
 
 const pageUrl = new URL(window.location.href);
 const legacyOffer = pageUrl.searchParams.get("offer");
@@ -11,29 +11,86 @@ document.getElementById("demoRoomCount").textContent = new Set(currentOffers.map
 document.getElementById("demoGiftCount").textContent = currentOffers.filter((offer) => offer.gifts.length).length;
 
 const shelf = document.getElementById("shelfProducts");
-for (const product of products.filter((item) => item.image && currentOffers.some((offer) => offer.productId === item.id))) {
+const catalogProducts = products.filter((item) => currentOffers.some((offer) => offer.productId === item.id));
+const category = document.getElementById("catalogCategory");
+const brand = document.getElementById("catalogBrand");
+const platform = document.getElementById("catalogPlatform");
+const priceRange = document.getElementById("catalogPrice");
+const order = document.getElementById("catalogSort");
+const categories = [...new Set(catalogProducts.map((p) => p.category))];
+const brands = [...new Set(catalogProducts.map((p) => p.brand || p.aliases[0]))];
+const platforms = [...new Set(currentOffers.map((offer) => getRoom(offer).platform))];
+for (const value of categories) category.add(new Option(value, value));
+for (const value of brands) brand.add(new Option(value, value));
+for (const value of platforms) platform.add(new Option(value, value));
+
+function productStats(product) {
+  const listings = offersForProduct(product.id);
+  const measured = listings.map((offer) => ({ offer, ...measureOffer(offer) }));
+  const priced = measured.filter((entry) => entry.unitCost !== null);
+  return {
+    listings: measured,
+    minUnit: priced.length ? Math.min(...priced.map((entry) => entry.unitCost)) : null,
+    spread: measured.length ? Math.max(...measured.map((entry) => entry.offer.price)) - Math.min(...measured.map((entry) => entry.offer.price)) : 0,
+    heat: Math.max(0, ...listings.map((offer) => heatRate(offer) ?? 0)),
+  };
+}
+
+function makeProductCard(product, list) {
   const item = document.createElement("li");
   const link = document.createElement("a");
+  const stats = productStats(product);
+  const sizes = [...new Set(stats.listings.flatMap(({ offer }) => offer.itemSizes))];
   link.href = resultUrl({ product: product.id }, pageUrl);
 
   const image = document.createElement("img");
-  image.src = product.image;
+  image.src = product.image || "./assets/products/tb-t003.webp";
   image.alt = "";
   image.loading = "lazy";
 
   const description = document.createElement("div");
   const category = document.createElement("small");
-  category.textContent = product.category;
-  const name = document.createElement("strong");
-  name.textContent = product.name;
+  category.textContent = `${product.brand || product.aliases[0]} · ${product.category}`;
+  const name = document.createElement("strong"); name.textContent = product.name;
+  const meta = document.createElement("small");
+  meta.textContent = `规格 ${sizes.join("/")}${product.unit} · 最低折算单价 ${stats.minUnit === null ? "待核对" : `¥${stats.minUnit.toFixed(2)}/${product.unit}`} · ${stats.listings.length} 个直播间 · ◉ 演示直播`;
   const arrow = document.createElement("span");
   arrow.setAttribute("aria-hidden", "true");
   arrow.textContent = "↗";
-  description.append(category, name, arrow);
+  description.append(category, name, meta, arrow);
   link.append(image, description);
   item.append(link);
-  shelf.append(item);
+  list.append(item);
 }
+
+function renderCatalog() {
+  const [minPrice, maxPrice] = priceRange.value === "全部" ? [0, Infinity] : priceRange.value.split("-").map(Number);
+  const filtered = catalogProducts.filter((product) => {
+    const stats = productStats(product);
+    return (category.value === "全部" || product.category === category.value)
+      && (brand.value === "全部" || (product.brand || product.aliases[0]) === brand.value)
+      && (platform.value === "全部" || stats.listings.some(({ offer }) => getRoom(offer).platform === platform.value))
+      && stats.listings.some(({ offer }) => offer.price >= minPrice && offer.price <= maxPrice);
+  });
+  filtered.sort((a, b) => {
+    const aa = productStats(a), bb = productStats(b);
+    if (order.value === "unit") return (aa.minUnit ?? Infinity) - (bb.minUnit ?? Infinity);
+    if (order.value === "spread") return bb.spread - aa.spread;
+    return bb.heat - aa.heat;
+  });
+  shelf.replaceChildren(); filtered.forEach((product) => makeProductCard(product, shelf));
+}
+for (const control of [category, brand, platform, priceRange, order]) control.addEventListener("change", renderCatalog);
+renderCatalog();
+for (const value of categories) {
+  const link = document.createElement("a"); link.href = "#offers"; link.textContent = value;
+  link.addEventListener("click", () => { category.value = value; renderCatalog(); });
+  document.getElementById("categoryEntrances").append(link);
+}
+const best = [...catalogProducts].sort((a, b) => (productStats(a).minUnit ?? Infinity) - (productStats(b).minUnit ?? Infinity))[0];
+const popular = [...catalogProducts].sort((a, b) => productStats(b).heat - productStats(a).heat)[0];
+if (best) makeProductCard(best, document.getElementById("bestValueProducts"));
+if (popular) makeProductCard(popular, document.getElementById("popularProducts"));
 
 const form = document.getElementById("offerSearchForm");
 const input = form.elements.q;

@@ -1,6 +1,6 @@
-import { products, snapshot } from "./demo-data.js";
+import { products, rooms, snapshot } from "./demo-data.js";
 import {
-  buildReceipt, getOffer, getProduct, getRoom, isAvailable, measureOffer,
+  buildReceipt, getOffer, getProduct, getRoom, isAvailable, measureOffer, heatRate, giftEstimate, giftEstimates,
   offersForProduct, resultUrl, searchProducts,
 } from "./comparison.js";
 
@@ -13,6 +13,10 @@ const pendingFlights = new Map();
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let activeProduct;
 let sourceOffer;
+let conversionMethod = "equivalent";
+let selectedScene = "日常自用";
+let aiHistory = [];
+let aiController;
 
 const searchInput = document.getElementById("offerSearch");
 const feedback = document.getElementById("searchFeedback");
@@ -27,6 +31,9 @@ const hint = document.getElementById("selectionHint");
 const generate = document.getElementById("generateReceipt");
 const dialog = document.getElementById("compareDialog");
 const receiptBody = document.getElementById("compareDialogBody");
+const officialOnly = document.getElementById("officialOnly");
+const platformFilter = document.getElementById("platformFilter");
+for (const platform of [...new Set(rooms.map((room) => room.platform))]) platformFilter.add(new Option(platform, platform));
 
 const decimal = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 const money = (value) => `¥${decimal.format(value)}`;
@@ -58,7 +65,7 @@ function productThumbnail(product) {
 }
 
 function offerCard(offer) {
-  const quote = measureOffer(offer);
+  const quote = measureOffer(offer, conversionMethod);
   const unit = escapeHtml(activeProduct.unit);
   const id = escapeHtml(offer.id);
   return `<article class="demo-offer${sourceOffer?.id === offer.id ? " demo-offer--source" : ""}" data-offer="${id}"${sourceOffer?.id === offer.id ? ' tabindex="-1"' : ""}>
@@ -76,6 +83,7 @@ function offerCard(offer) {
       </div>
       <p>${offer.itemSizes.map((size) => `正装 ${decimal.format(size)} ${unit}`).join(" + ")}
         · ${offer.gifts.length ? escapeHtml(offer.gifts.map((gift) => `${gift.name}${gift.quantity > 1 ? ` ×${gift.quantity}` : ""}`).join("、")) : "无赠品"}</p>
+      <p class="offer-source-line"><span class="platform-badge">◉ ${escapeHtml(getRoom(offer).platform)}</span> · ${getRoom(offer).official ? "✓ 官方渠道" : "非官方渠道"} · 购买人数 ${Number.isFinite(offer.buyers) ? decimal.format(offer.buyers) : "待采集"}</p>
       <details>
         <summary>查看下单条件</summary>
         <p>${escapeHtml(offer.terms)}</p>
@@ -95,7 +103,9 @@ function offerCard(offer) {
 }
 
 function sortedOffers() {
-  return offersForProduct(activeProduct.id, sort.querySelector(":checked").value);
+  return offersForProduct(activeProduct.id, sort.querySelector(":checked").value, conversionMethod)
+    .filter((offer) => !officialOnly.checked || getRoom(offer).official)
+    .filter((offer) => platformFilter.value === "全部" || getRoom(offer).platform === platformFilter.value);
 }
 
 function renderRooms() {
@@ -114,9 +124,9 @@ function renderRooms() {
       <header class="demo-room-heading">
         <div>
           <h3 id="room-${escapeHtml(room.id)}">${escapeHtml(room.name)}</h3>
-          <p>模拟直播中</p>
+          <p>${room.official ? "官方直播间" : "非官方直播间"} · ${escapeHtml(room.platform)}</p>
         </div>
-        <p>${room.heat === null ? "" : `热度 ${decimal.format(room.heat)} · `}粉丝 ${decimal.format(room.followers)}</p>
+        <p>热度 ${group.map((offer) => heatRate(offer)).find((rate) => rate !== null)?.toFixed(1) ?? "待采集"}% · 在线 ${room.online ? decimal.format(room.online) : "待采集"} · 粉丝 ${decimal.format(room.followers)}</p>
       </header>
       <div class="demo-room-offers">${group.map(offerCard).join("")}</div>
     </section>`;
@@ -247,11 +257,19 @@ function revealProduct(product, linkedOffer) {
   activeProduct = product;
   sourceOffer = linkedOffer;
   sectionTitle.textContent = product.name;
+  const detail = document.getElementById("productDetail");
+  const productOffers = offersForProduct(product.id);
+  const knownSizes = [...new Set(productOffers.flatMap((offer) => offer.itemSizes))];
+  detail.hidden = false;
+  detail.innerHTML = `<strong>${escapeHtml(product.brand || product.aliases[0])} · ${escapeHtml(product.name)}</strong><p>${escapeHtml(product.category)} · ${knownSizes.map((size) => `${decimal.format(size)} ${escapeHtml(product.unit)} 正装`).join(" / ") || "规格待采集"} · ${productOffers.length} 条同款直播报价</p><p>详情仅展示标准商品 ID ${escapeHtml(product.id)} 对应的同款记录。</p>`;
   document.title = `${product.name}｜LIVE OFFSET 同款比价`;
   document.getElementById("roomSortControl").hidden = false;
+  document.getElementById("offerFilters").hidden = false;
   roomList.hidden = false;
   dock.hidden = false;
   renderRooms();
+  feedback.hidden = false;
+  feedback.innerHTML = `<p>识别结果：<strong>${escapeHtml(product.name)}</strong></p><button type="button" class="demo-button" data-correct-product>不是这个商品？重新选择</button>`;
 }
 
 function showCandidates(matches, message, query = "") {
@@ -260,6 +278,52 @@ function showCandidates(matches, message, query = "") {
     <ul class="demo-candidates">${matches.map((product) =>
       `<li><a class="demo-button" href="${escapeHtml(resultUrl({ product: product.id, ...(query && { q: query }) }, pageUrl))}">${escapeHtml(product.name)} <span aria-hidden="true">↗</span></a></li>`,
     ).join("")}</ul>`;
+}
+
+async function suggestProductFromAI(text) {
+  const available = products.filter((item) => offersForProduct(item.id).length);
+  if (!available.length) return;
+  feedback.hidden = false;
+  feedback.innerHTML = `<p>未收录。正在尝试 AI 提取商品线索，结果需要你确认。</p>`;
+  try {
+    const response = await fetch("/api/extract-product", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, candidates: available.map(({ id, name, aliases, category }) => ({ id, name, aliases, category })) }),
+    });
+    const result = await response.json();
+    const match = available.find((item) => item.id === result.id);
+    if (!response.ok || !match) throw new Error(result.error || "无法确定商品");
+    feedback.innerHTML = `<p>AI 识别建议：<strong>${escapeHtml(match.name)}</strong>（${Math.round((result.confidence || 0) * 100)}%）。${escapeHtml(result.reason || "请核对商品名")}</p>
+      <p>此建议尚未自动入库，请确认后再查看同款报价。</p>
+      <a class="demo-button" href="${escapeHtml(resultUrl({ product: match.id, q: text }, pageUrl))}">确认并查看报价</a>
+      <button class="demo-button" type="button" data-correct-product>不是这个，重新选择</button>`;
+  } catch (error) {
+    feedback.innerHTML = `<p>未收录：${escapeHtml(error.message)}。可尝试输入商品名或别名。</p>`;
+  }
+}
+
+async function resolveShareLinks(text) {
+  const urls = text.match(/https?:\/\/[^\s<>“”"'，。；！？]+/gi) || [];
+  let resolvedText = text;
+  for (const raw of urls) {
+    try {
+      const response = await fetch("/api/resolve-link", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: raw.replace(/[)）】,.;!?]+$/, "") }) });
+      const result = await response.json();
+      if (response.ok && result.url) resolvedText = resolvedText.replace(raw, result.url);
+    } catch { /* If link expansion is unavailable, continue title/alias matching. */ }
+  }
+  const result = searchProducts(resolvedText, pageUrl);
+  const matches = result.products.filter((item) => offersForProduct(item.id).length);
+  if (matches.length === 1) {
+    window.location.assign(resultUrl({ product: matches[0].id, q: resolvedText }, pageUrl));
+    return true;
+  }
+  if (matches.length > 1) {
+    showCandidates(matches, `识别结果有 ${matches.length} 个候选，请确认商品。`, resolvedText);
+    return true;
+  }
+  suggestProductFromAI(resolvedText);
+  return true;
 }
 
 function toggleOffer(id, source) {
@@ -306,7 +370,7 @@ function recommendation(line, unit) {
     const volume = size === null ? ""
       : size === 0 ? "，同款总量相同"
       : `，同款${size > 0 ? "多" : "少"} ${decimal.format(Math.abs(size))} ${unit}`;
-    notes.push(`比「${escapeHtml(offer.name)}」多付 ${money(price)}${volume}。`);
+    notes.push(`与「${escapeHtml(offer.name)}」到手价差 ${money(price)}，商品标价差 ${money(line.difference.basePrice)}；同款小样容量差 ${decimal.format(line.difference.sameSampleSize)} ${unit}，异款赠品估价差 ${money(line.difference.otherGiftValue)}${conversionMethod === "equivalent" ? `、等效容量差 ${decimal.format(line.difference.otherGiftSize)} ${unit}` : ""}${volume}。`);
   }
   return notes.map((note) => `<p>${note}</p>`).join("");
 }
@@ -323,6 +387,9 @@ function receiptTable(lines, unit) {
     ["含运费到手价", "", (line) => line.outlay === null
       ? `${money(line.offer.price)} + 待核运费` : `<b>${money(line.outlay)}</b>`, "lowestOutlay"],
     ["同款总量", "正装 + 同款赠品", (line) => `<b>${decimal.format(line.size)} ${unit}</b>${line.unverifiedSize ? "<small>已确认部分</small>" : ""}`],
+    ["异款赠品估值", "统一演示估价表", (line) => line.offer.gifts.filter((gift) => !gift.sameItemSize).map((gift) => `<p>${escapeHtml(gift.name)} ×${gift.quantity}：${giftEstimate(gift) ? money(giftEstimate(gift).price * gift.quantity) : "待估价"}</p>`).join("") || "无"],
+    ["热度", "购买人数 ÷ 在线人数", (line) => { const rate = heatRate(line.offer); return rate === null ? "待采集" : `<b>${rate.toFixed(1)}%</b>`; }],
+    ["直播间入口", "演示链接", (line) => `<a href="${escapeHtml(line.offer.liveUrl || resultUrl({ offer: line.offer.id }, pageUrl))}" target="_blank" rel="noopener">${escapeHtml(getRoom(line.offer).name)} ↗</a>`],
     ["赠品明细", "", (line) => giftList(line.offer.gifts, activeProduct)],
     ["下单条件", "", (line) => {
       const { offer } = line;
@@ -374,8 +441,25 @@ function openReceipt() {
       <button class="demo-button demo-button--red" type="button" data-return-to-search>${activeProduct ? "返回选择机制" : "去搜索商品"}</button>
     </div>`;
   } else {
-    const lines = buildReceipt([...selected.keys()].map(getOffer));
+    const lines = buildReceipt([...selected.keys()].map(getOffer), conversionMethod);
     const unit = escapeHtml(activeProduct.unit);
+    const scene = selectedScene;
+    const first = lines[0];
+    const groundedAdvice = first?.unitCost === null
+      ? "当前所选机制有运费或赠品容量待核对，暂不能可靠排名。"
+      : `${first?.offer.name}的折算单价最低（¥${first?.unitCost.toFixed(2)}/${unit}）。${scene === "试用" ? "试用场景可优先比较最低到手价和小规格。" : scene === "送礼" ? "送礼场景请额外核对包装与赠品适用性，当前数据未包含保质期信息。" : scene === "囤货" ? "囤货前建议核对保质期、库存和优惠资格。" : "按当前已录入数据，优先考虑单位成本较低的方案。"}`;
+    const analysis = `
+      <section class="paper-summary" aria-label="AI 分析"><label for="giftMethod">异款赠品口径</label>
+        <select id="giftMethod"><option value="equivalent" ${conversionMethod === "equivalent" ? "selected" : ""}>折成等效容量</option><option value="deduct" ${conversionMethod === "deduct" ? "selected" : ""}>从到手价扣除赠品估值</option></select>
+        <p id="giftMethodNote">${conversionMethod === "equivalent" ? "单价 = 到手价 ÷（正装 + 同款小样 + 异款赠品等效容量）" : "单价 =（到手价 − 异款赠品估值）÷（正装 + 同款小样）"}</p>
+        <details><summary>赠品统一估价表（演示值）</summary><ul>${giftEstimates.map((gift) => `<li>${escapeHtml(gift.name)}：${money(gift.price)}；${escapeHtml(gift.basis)}；更新 ${gift.updated}</li>`).join("")}</ul></details>
+        <label for="purchaseScene">购买场景</label>
+        <select id="purchaseScene">${["日常自用", "试用", "送礼", "囤货"].map((value) => `<option ${value === selectedScene ? "selected" : ""}>${value}</option>`).join("")}</select>
+        <h3>AI 购买建议</h3><p id="ruleAdvice">${escapeHtml(groundedAdvice)}</p>
+        <div id="aiStreamText" class="ai-stream-text" aria-live="polite" hidden></div>
+        <div id="aiStructured"></div>
+        <form id="aiFollowupForm"><label for="aiQuestion">继续追问</label><div class="demo-search-row"><input id="aiQuestion" maxlength="500" placeholder="例如：我只用来试用，怎么选？"><button type="submit" class="search-submit">发送</button></div></form>
+        <p id="aiStatus" role="status">正在连接真实 AI 接口…</p></section>`;
     receiptBody.innerHTML = `<article class="mechanism-paper workflow-paper">
       <header class="mechanism-paper-head">
         <div>
@@ -386,16 +470,118 @@ function openReceipt() {
         </div>
         <span class="mechanism-stamp">已比较 ${lines.length} 条机制</span>
       </header>
-      ${receiptSummary(lines, unit)}
+      ${receiptSummary(lines, unit)}${analysis}
       ${receiptTable(lines, unit)}
       <footer class="mechanism-paper-foot">
-        <span>单位成本 =（券后价 + 运费）÷（正装 + 已确认同款赠品量）</span>
+        <span>异款赠品折算规则见上方口径选择。会员价、平台券未计入。</span>
+        <span>数据版本：${escapeHtml(snapshot.label)}；采集时间：${snapshot.date}。直播报价为演示数据。</span>
         <button class="paper-back" type="button" data-return-to-search>← 返回调整选择</button>
       </footer>
     </article>`;
   }
   dialog.showModal();
   dialog.scrollTop = 0;
+  if (selected.size >= MIN_SELECTION) requestAiAnalysis();
+}
+
+async function requestAiAnalysis(question = "") {
+  const statusNode = document.getElementById("aiStatus");
+  const adviceNode = document.getElementById("ruleAdvice");
+  if (!statusNode || !adviceNode) return;
+  statusNode.textContent = "正在请求 AI 分析…";
+  aiController?.abort();
+  aiController = new AbortController();
+  const streamNode = document.getElementById("aiStreamText");
+  const structuredNode = document.getElementById("aiStructured");
+  streamNode.hidden = false; streamNode.textContent = "正在连接模型…"; structuredNode.replaceChildren();
+  const lines = buildReceipt([...selected.keys()].map(getOffer), conversionMethod);
+  try {
+    const response = await fetch("/api/analyze", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      signal: aiController.signal,
+      body: JSON.stringify({
+        scene: selectedScene,
+        question,
+        history: aiHistory.slice(-8),
+        product: { name: activeProduct.name, unit: activeProduct.unit },
+        giftMethod: conversionMethod,
+        offers: lines.map((line) => ({ room: getRoom(line.offer).name, platform: getRoom(line.offer).platform, official: getRoom(line.offer).official, online: getRoom(line.offer).online, buyers: line.offer.buyers, heatPercent: heatRate(line.offer), name: line.offer.name, paidPrice: line.outlay, effectivePrice: line.effectiveOutlay, size: line.size, unitPrice: line.unitCost, expiry: line.offer.expiry ?? null, terms: line.offer.terms, gifts: line.offer.gifts.map((gift) => ({ name: gift.name, estimate: giftEstimate(gift)?.price ?? null })) })),
+      }),
+    });
+    if (!response.ok || !response.body) throw new Error("AI 接口暂不可用");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "", draft = "", result;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let boundary;
+      while ((boundary = buffer.indexOf("\n\n")) >= 0) {
+        const frame = buffer.slice(0, boundary); buffer = buffer.slice(boundary + 2);
+        const eventType = frame.match(/^event: (.+)$/m)?.[1];
+        const dataLine = frame.match(/^data: (.+)$/m)?.[1];
+        if (!eventType || !dataLine) continue;
+        const payload = JSON.parse(dataLine);
+        if (eventType === "status") statusNode.textContent = payload.message;
+        if (eventType === "delta") {
+          draft += payload.text;
+          const partial = draft.match(/"recommendation"\s*:\s*"((?:\\.|[^"\\])*)/);
+          streamNode.textContent = partial
+            ? `AI 正在生成建议：${partial[1].replaceAll("\\n", " ").replaceAll("\\\"", "\"")}`
+            : "AI 正在分析所选报价…";
+        }
+        if (eventType === "done") result = payload;
+        if (eventType === "error") throw new Error(payload.error);
+      }
+    }
+    if (!result) throw new Error("AI 未返回完整结果");
+    renderStructuredAnalysis(result, structuredNode);
+    if (question) aiHistory.push({ question, answer: result.conclusion });
+    streamNode.hidden = true;
+    adviceNode.textContent = result.recommendation;
+    statusNode.textContent = "AI 分析完成。表格中的数字由程序计算；建议仅解释这些数据。";
+  } catch (error) {
+    if (error.name === "AbortError") return;
+    streamNode.hidden = true;
+    renderRuleFallback(lines, activeProduct.unit, structuredNode, sceneValue());
+    statusNode.textContent = `${error.message} 已切换为本地规则建议。`;
+  }
+}
+
+function renderStructuredAnalysis(data, container) {
+  container.replaceChildren();
+  const heading = document.createElement("h4"); heading.textContent = "结论";
+  const conclusionText = document.createElement("p"); conclusionText.textContent = data.conclusion;
+  container.append(heading, conclusionText);
+  const prosHeading = document.createElement("h4"); prosHeading.textContent = "各选项优缺点"; container.append(prosHeading);
+  for (const item of data.pros || []) {
+    const section = document.createElement("section");
+    const title = document.createElement("strong"); title.textContent = item.offer;
+    const advantages = document.createElement("p"); advantages.textContent = `优点：${(item.advantages || []).join("；") || "暂无"}`;
+    const disadvantages = document.createElement("p"); disadvantages.textContent = `缺点：${(item.disadvantages || []).join("；") || "暂无"}`;
+    section.append(title, advantages, disadvantages); container.append(section);
+  }
+  const riskHeading = document.createElement("h4"); riskHeading.textContent = "风险与待核实"; container.append(riskHeading);
+  const risks = document.createElement("ul");
+  for (const risk of data.risks || []) { const li = document.createElement("li"); li.textContent = risk; risks.append(li); }
+  container.append(risks);
+}
+
+function renderRuleFallback(lines, unit, container, scene) {
+  const best = lines.find((line) => line.bestUnit);
+  const risks = [];
+  if (lines.some((line) => line.offer.shipping === null)) risks.push("有报价运费待核对。");
+  if (lines.some((line) => line.unverifiedSize)) risks.push("有赠品容量未核实，相关报价未参与单位成本排名。");
+  if (lines.some((line) => !getRoom(line.offer).official)) risks.push("部分渠道标记为非官方直播间；页面数据不能验证商品真伪。");
+  risks.push("页面没有保质期数据，送礼或囤货前应向商家核实。", "未计入会员价和平台券。", "这是演示数据，不代表实时报价。");
+  const data = {
+    recommendation: best ? `${best.offer.name}当前折算单价最低，适合优先考虑单位成本的${scene}场景。` : "当前报价信息不足，先核对缺失数据。",
+    conclusion: best ? `按代码计算的折算单价，${best.offer.name}最低：¥${best.unitCost.toFixed(2)}/${unit}。` : "可核对报价不足，暂时不能排序。",
+    pros: lines.map((line) => ({ offer: line.offer.name, advantages: [line.unitCost === null ? "折算单价待核对" : `折算单价 ¥${line.unitCost.toFixed(2)}/${unit}`, `${getRoom(line.offer).official ? "官方标识" : "非官方标识"}`, line.offer.gifts.length ? `赠品：${line.offer.gifts.map((gift) => gift.name).join("、")}` : "没有赠品折算项"], disadvantages: [line.outlay === null ? "运费待核实" : "会员价与平台券未纳入", line.unverifiedSize ? "有赠品容量待核实" : "保质期信息缺失"] })),
+    risks,
+  };
+  renderStructuredAnalysis(data, container);
 }
 
 roomList.addEventListener("focusin", (event) => {
@@ -423,6 +609,12 @@ document.addEventListener("click", (event) => {
   }
 
   if (event.target.closest("[data-open-compare]")) openReceipt();
+  if (event.target.closest("[data-correct-product]")) {
+    activeProduct = undefined; sourceOffer = undefined; selected.clear(); aiHistory = [];
+    roomList.hidden = true; dock.hidden = true;
+    showCandidates(products.filter((item) => offersForProduct(item.id).length), "请选择正确的商品；也可以修改搜索关键词。", searchInput.value);
+    searchInput.focus();
+  }
   if (event.target.closest("[data-close-dialog]") || event.target === dialog) dialog.close();
   if (event.target.closest("[data-return-to-search]")) {
     dialog.close();
@@ -430,11 +622,31 @@ document.addEventListener("click", (event) => {
   }
 });
 
+receiptBody.addEventListener("change", (event) => {
+  if (event.target.id === "giftMethod") {
+    conversionMethod = event.target.value;
+    dialog.close();
+    renderRooms();
+    openReceipt();
+    return;
+  }
+  if (event.target.id !== "purchaseScene") return;
+  selectedScene = event.target.value;
+  requestAiAnalysis();
+});
+receiptBody.addEventListener("submit", (event) => {
+  if (event.target.id !== "aiFollowupForm") return;
+  event.preventDefault();
+  requestAiAnalysis(document.getElementById("aiQuestion").value.trim());
+});
+
 sort.addEventListener("change", () => {
-  reorderRooms();
+  renderRooms();
   const label = sort.querySelector(":checked").closest("label").textContent.trim();
   status.textContent = `已${label}从高到低排序。当前已选 ${selected.size} 条机制。`;
 });
+officialOnly.addEventListener("change", renderRooms);
+platformFilter.addEventListener("change", renderRooms);
 
 const params = pageUrl.searchParams;
 const query = params.get("q")?.trim() ?? "";
@@ -459,8 +671,9 @@ if (linkedOffer && isAvailable(linkedOffer)) {
     showCandidates(availableProducts, `找到 ${availableProducts.length} 件匹配商品，请选一件查看直播间报价。`, query);
   } else {
     showCandidates(suggestions, result.unrecognizedLink
-      ? "这个链接暂无演示报价，可以按商品名称搜索。"
-      : "没有找到可比较的商品，可以缩短关键词，或试试以下商品。");
+      ? "未收录：正在解析直播间链接，并尝试读取分享标题。"
+      : "未收录：没有精确匹配，正在尝试 AI 提取商品线索。");
+    resolveShareLinks(query);
   }
 } else {
   showCandidates(suggestions, "搜索商品，或点下方商品开始比价。");
