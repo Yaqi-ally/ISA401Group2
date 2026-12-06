@@ -1,18 +1,23 @@
 # LIVE OFFSET 本地运行
 
-商品、直播间、报价与赠品仍来自 `demo-data.js` 演示数据；AI 分析会真实请求 OpenAI Responses API。服务端通过 `/api/analyze` 转发请求，浏览器不会接触 API Key。
+商品、直播间、报价与赠品仍来自 `demo-data.js` 演示数据；AI 分析默认使用 DeepSeek（`deepseek-chat`）。有两种接入方式：
 
-## 启动
+1. **GitHub Pages 静态托管（浏览器直连）**：把 DeepSeek API Key 填进 `ai-config.js` 的 `apiKey`，部署后比价小票里的"AI 购买建议"会由浏览器直连 `https://api.deepseek.com/chat/completions`。静态网站无法隐藏 Key，请只使用可随时作废重置的演示 Key。
+2. **本地开发 / Vercel 后端转发**：服务端通过 `/api/analyze` 转发请求，浏览器不接触 Key，更安全。
+
+## 启动（本地后端）
 
 需要 Node.js 20 或更新版本。在项目目录打开 PowerShell：
 
 ```powershell
-$env:OPENAI_API_KEY = "你的 OpenAI API Key"
-$env:OPENAI_MODEL = "gpt-6.1-terra" # 可选；按账号可用模型修改
+$env:DEEPSEEK_API_KEY = "你的 DeepSeek API Key"
+$env:AI_MODEL = "deepseek-chat" # 可选；默认 deepseek-chat
 npm start
 ```
 
-浏览器打开 `http://localhost:4173`。没有配置 Key 时，AI 分析区会显示明确错误，原有本地规则建议仍可查看。API 调用会产生模型费用，受 OpenAI API 账户额度及模型价格影响。当前目录下 `api/analyze.mjs` 是 Vercel Node Serverless Function 版本；部署到 Vercel 后，在项目 Settings → Environment Variables 设置 `OPENAI_API_KEY` 和可选 `OPENAI_MODEL`，再重新部署。不要将 Key 写入网页或提交至 Git。
+浏览器打开 `http://localhost:4173`。本地后端可用时优先走 `/api/analyze`；接口不可用（如部署在 GitHub Pages）会自动降级为浏览器直连 DeepSeek（需 `ai-config.js` 里配置 Key），两者都没有时显示明确错误并退回本地规则建议。API 调用会产生模型费用，受 DeepSeek 账户额度及模型价格影响。
+
+部署到 Vercel 时，`api/analyze.mjs` 会作为 Serverless Function 运行：在项目 Settings → Environment Variables 设置 `DEEPSEEK_API_KEY` 和可选 `AI_MODEL`，再重新部署。无论哪种方式，都不要把后端专用的 Key 提交进 Git；`ai-config.js` 中的 Key 本身就是公开的，请注意额度控制。
 
 ## API
 

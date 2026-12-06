@@ -484,6 +484,103 @@ function openReceipt() {
   if (selected.size >= MIN_SELECTION) requestAiAnalysis();
 }
 
+function analysisInstructions() {
+  return "你是谨慎、客观的直播购物比价助手。只依据给定 JSON；绝不可改写/推算/编造关键数字，数字由程序计算。分析性价比、赠品实用性、渠道可靠性（只按 official 字段表述，不推断真假）、用户场景、容量与保质期。缺失信息必须点明，不要营销话术。根据场景自用/送礼/囤货/试用给出建议。严格输出 JSON：recommendation 字符串，conclusion 字符串，pros 数组（对象含 offer 字符串、advantages 字符串数组、disadvantages 字符串数组），risks 字符串数组。risks 最后一项必须提示会员价、平台券未计入。";
+}
+
+function isValidAnalysis(value) {
+  return value && typeof value.recommendation === "string" && typeof value.conclusion === "string"
+    && Array.isArray(value.pros) && value.pros.every((item) => item && typeof item.offer === "string" && Array.isArray(item.advantages) && Array.isArray(item.disadvantages))
+    && Array.isArray(value.risks) && value.risks.every((item) => typeof item === "string");
+}
+
+function finishAnalysis(result) {
+  if (!result.risks.at(-1)?.includes("会员价") || !result.risks.at(-1)?.includes("平台券")) result.risks.push("会员价、平台券未计入，请以结算页为准。");
+  return result;
+}
+
+function showDraft(draft, streamNode) {
+  const partial = draft.match(/"recommendation"\s*:\s*"((?:\\.|[^"\\])*)/);
+  streamNode.textContent = partial
+    ? `AI 正在生成建议：${partial[1].replaceAll("\\n", " ").replaceAll("\\\"", "\"")}`
+    : "AI 正在分析所选报价…";
+}
+
+async function requestServerAnalysis(payload, statusNode, streamNode) {
+  const response = await fetch("/api/analyze", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    signal: aiController.signal,
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok || !response.body) throw new Error("AI 接口暂不可用");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "", draft = "", result;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let boundary;
+    while ((boundary = buffer.indexOf("\n\n")) >= 0) {
+      const frame = buffer.slice(0, boundary); buffer = buffer.slice(boundary + 2);
+      const eventType = frame.match(/^event: (.+)$/m)?.[1];
+      const dataLine = frame.match(/^data: (.+)$/m)?.[1];
+      if (!eventType || !dataLine) continue;
+      const event = JSON.parse(dataLine);
+      if (eventType === "status") statusNode.textContent = event.message;
+      if (eventType === "delta") showDraft(draft += event.text, streamNode);
+      if (eventType === "done") result = event;
+      if (eventType === "error") throw new Error(event.error);
+    }
+  }
+  if (!result) throw new Error("AI 未返回完整结果");
+  return result;
+}
+
+async function requestDeepSeekAnalysis(payload, statusNode, streamNode) {
+  const config = window.AI_CONFIG || {};
+  if (!config.apiKey) throw new Error("静态托管未配置 AI 后端，且 ai-config.js 中还没有 DeepSeek API Key。");
+  const baseUrl = String(config.baseUrl || "https://api.deepseek.com").replace(/\/+$/, "");
+  statusNode.textContent = `正在请求 ${config.model || "deepseek-chat"} 分析…`;
+  const response = await fetch(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
+    signal: aiController.signal,
+    body: JSON.stringify({
+      model: config.model || "deepseek-chat",
+      stream: true,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: analysisInstructions() },
+        { role: "user", content: JSON.stringify(payload) },
+      ],
+    }),
+  });
+  if (!response.ok || !response.body) throw new Error("DeepSeek 接口返回错误，请检查 Key、额度与模型配置。");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "", output = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let boundary;
+    while ((boundary = buffer.indexOf("\n\n")) >= 0) {
+      const frame = buffer.slice(0, boundary); buffer = buffer.slice(boundary + 2);
+      const dataLine = frame.split("\n").find((line) => line.startsWith("data: "));
+      if (!dataLine || dataLine === "data: [DONE]") continue;
+      let chunk; try { chunk = JSON.parse(dataLine.slice(6)); } catch { continue; }
+      if (chunk.error) throw new Error(chunk.error.message || "DeepSeek 返回错误。");
+      const text = chunk.choices?.[0]?.delta?.content || "";
+      if (text) showDraft(output += text, streamNode);
+    }
+  }
+  let result;
+  try { result = JSON.parse(output); } catch { throw new Error("AI 未返回完整结果"); }
+  if (!isValidAnalysis(result)) throw new Error("AI 输出格式异常，请重试。");
+  return finishAnalysis(result);
+}
+
 async function requestAiAnalysis(question = "") {
   const statusNode = document.getElementById("aiStatus");
   const adviceNode = document.getElementById("ruleAdvice");
@@ -495,47 +592,22 @@ async function requestAiAnalysis(question = "") {
   const structuredNode = document.getElementById("aiStructured");
   streamNode.hidden = false; streamNode.textContent = "正在连接模型…"; structuredNode.replaceChildren();
   const lines = buildReceipt([...selected.keys()].map(getOffer), conversionMethod);
+  const payload = {
+    scene: selectedScene,
+    question,
+    history: aiHistory.slice(-8),
+    product: { name: activeProduct.name, unit: activeProduct.unit },
+    giftMethod: conversionMethod,
+    offers: lines.map((line) => ({ room: getRoom(line.offer).name, platform: getRoom(line.offer).platform, official: getRoom(line.offer).official, online: getRoom(line.offer).online, buyers: line.offer.buyers, heatPercent: heatRate(line.offer), name: line.offer.name, paidPrice: line.outlay, effectivePrice: line.effectiveOutlay, size: line.size, unitPrice: line.unitCost, expiry: line.offer.expiry ?? null, terms: line.offer.terms, gifts: line.offer.gifts.map((gift) => ({ name: gift.name, estimate: giftEstimate(gift)?.price ?? null })) })),
+  };
   try {
-    const response = await fetch("/api/analyze", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      signal: aiController.signal,
-      body: JSON.stringify({
-        scene: selectedScene,
-        question,
-        history: aiHistory.slice(-8),
-        product: { name: activeProduct.name, unit: activeProduct.unit },
-        giftMethod: conversionMethod,
-        offers: lines.map((line) => ({ room: getRoom(line.offer).name, platform: getRoom(line.offer).platform, official: getRoom(line.offer).official, online: getRoom(line.offer).online, buyers: line.offer.buyers, heatPercent: heatRate(line.offer), name: line.offer.name, paidPrice: line.outlay, effectivePrice: line.effectiveOutlay, size: line.size, unitPrice: line.unitCost, expiry: line.offer.expiry ?? null, terms: line.offer.terms, gifts: line.offer.gifts.map((gift) => ({ name: gift.name, estimate: giftEstimate(gift)?.price ?? null })) })),
-      }),
-    });
-    if (!response.ok || !response.body) throw new Error("AI 接口暂不可用");
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "", draft = "", result;
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let boundary;
-      while ((boundary = buffer.indexOf("\n\n")) >= 0) {
-        const frame = buffer.slice(0, boundary); buffer = buffer.slice(boundary + 2);
-        const eventType = frame.match(/^event: (.+)$/m)?.[1];
-        const dataLine = frame.match(/^data: (.+)$/m)?.[1];
-        if (!eventType || !dataLine) continue;
-        const payload = JSON.parse(dataLine);
-        if (eventType === "status") statusNode.textContent = payload.message;
-        if (eventType === "delta") {
-          draft += payload.text;
-          const partial = draft.match(/"recommendation"\s*:\s*"((?:\\.|[^"\\])*)/);
-          streamNode.textContent = partial
-            ? `AI 正在生成建议：${partial[1].replaceAll("\\n", " ").replaceAll("\\\"", "\"")}`
-            : "AI 正在分析所选报价…";
-        }
-        if (eventType === "done") result = payload;
-        if (eventType === "error") throw new Error(payload.error);
-      }
+    let result;
+    try {
+      result = await requestServerAnalysis(payload, statusNode, streamNode);
+    } catch (serverError) {
+      if (serverError.name === "AbortError") return;
+      result = await requestDeepSeekAnalysis(payload, statusNode, streamNode);
     }
-    if (!result) throw new Error("AI 未返回完整结果");
     renderStructuredAnalysis(result, structuredNode);
     if (question) aiHistory.push({ question, answer: result.conclusion });
     streamNode.hidden = true;

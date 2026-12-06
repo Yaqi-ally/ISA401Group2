@@ -8,7 +8,9 @@ import { isIP } from "node:net";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 const port = Number(process.env.PORT || 4173);
-const model = process.env.OPENAI_MODEL || "gpt-6.1-terra";
+const apiKey = process.env.DEEPSEEK_API_KEY || process.env.AI_API_KEY || process.env.OPENAI_API_KEY;
+const baseUrl = (process.env.AI_BASE_URL || "https://api.deepseek.com").replace(/\/+$/, "");
+const model = process.env.AI_MODEL || "deepseek-chat";
 const windows = new Map();
 const resultCache = new Map();
 const CACHE_MS = 5 * 60_000;
@@ -51,21 +53,29 @@ async function analyze(req, res) {
   const cached = resultCache.get(cacheKey);
   startEvents(res);
   if (cached && Date.now() - cached.time < CACHE_MS) { event(res,"status",{message:"使用 5 分钟内的缓存结果"}); event(res,"done",cached.value); return res.end(); }
-  if (!process.env.OPENAI_API_KEY) { event(res,"error",{error:"尚未设置 OPENAI_API_KEY。请按 README 配置后重启服务。"}); return res.end(); }
+  if (!apiKey) { event(res,"error",{error:"尚未设置 DEEPSEEK_API_KEY。请按 README 配置后重启服务。"}); return res.end(); }
 
   const instructions = "你是谨慎、客观的直播购物比价助手。只依据给定 JSON；绝不可改写/推算/编造关键数字，数字由程序计算。分析性价比、赠品实用性、渠道可靠性（只按 official 字段表述，不推断真假）、用户场景、容量与保质期。缺失信息必须点明，不要营销话术。根据场景自用/送礼/囤货/试用给出建议。严格输出 JSON：recommendation 字符串，conclusion 字符串，pros 数组（对象含 offer 字符串、advantages 字符串数组、disadvantages 字符串数组），risks 字符串数组。risks 最后一项必须提示会员价、平台券未计入。";
   const prompt = JSON.stringify({ scene: String(input.scene || "日常自用").slice(0, 30), question: String(input.question || "").slice(0, 500), history, product: input.product, giftMethod: input.giftMethod, offers: input.offers });
   let upstream;
   try {
-    upstream = await fetch("https://api.openai.com/v1/responses", {
-      method: "POST", headers: { "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type":"application/json" },
-      body: JSON.stringify({ model, instructions, input: prompt, text: { format: { type: "json_object" } }, stream: true, store: false }),
+    upstream = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST", headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type":"application/json" },
+      body: JSON.stringify({
+        model,
+        stream: true,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: instructions },
+          { role: "user", content: prompt },
+        ],
+      }),
       signal: AbortSignal.timeout(45_000),
     });
   } catch { event(res,"error",{error:"连接模型服务失败，请稍后重试。"}); return res.end(); }
   if (!upstream.ok) {
     const detail = await upstream.text();
-    console.error("OpenAI API error:", upstream.status, detail.slice(0, 1000));
+    console.error("DeepSeek API error:", upstream.status, detail.slice(0, 1000));
     event(res,"error",{error:"模型服务返回错误，请检查 API Key、账户额度和模型配置。"}); return res.end();
   }
   let buffer = "", output = "";
@@ -79,8 +89,8 @@ async function analyze(req, res) {
         const dataLine = frame.split("\n").find((line) => line.startsWith("data: "));
         if (!dataLine || dataLine === "data: [DONE]") continue;
         let payload; try { payload = JSON.parse(dataLine.slice(6)); } catch { continue; }
-        if (payload.type === "response.output_text.delta") { output += payload.delta || ""; event(res,"delta",{text:payload.delta || ""}); }
-        if (payload.type === "response.failed" || payload.type === "error") throw new Error("模型生成失败");
+        const text = payload.choices?.[0]?.delta?.content || "";
+        if (text) { output += text; event(res,"delta",{text}); }
       }
     }
     buffer += decoder.decode();
@@ -94,7 +104,7 @@ async function analyze(req, res) {
 }
 
 async function extractProduct(req, res) {
-  if (!process.env.OPENAI_API_KEY) return send(res, 503, { error: "尚未配置模型 API。" });
+  if (!apiKey) return send(res, 503, { error: "尚未配置模型 API。" });
   let input;
   try { input = await body(req); } catch { return send(res, 400, { error: "请求格式无效。" }); }
   const candidates = Array.isArray(input.candidates) ? input.candidates.slice(0, 40) : [];
@@ -102,16 +112,23 @@ async function extractProduct(req, res) {
   const instructions = "从分享文案或淘口令中识别最可能的商品，只能从候选列表选择。不要猜测。无法确定时返回空 id。输出 JSON：id、confidence、reason。此建议必须由用户确认后才采用。";
   let upstream;
   try {
-    upstream = await fetch("https://api.openai.com/v1/responses", {
-      method: "POST", headers: { "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type":"application/json" },
-      body: JSON.stringify({ model, instructions, input: JSON.stringify({ text: String(input.text).slice(0, 2000), candidates }), text: { format: { type: "json_object" } }, store: false }),
+    upstream = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST", headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type":"application/json" },
+      body: JSON.stringify({
+        model,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: instructions },
+          { role: "user", content: JSON.stringify({ text: String(input.text).slice(0, 2000), candidates }) },
+        ],
+      }),
       signal: AbortSignal.timeout(30_000),
     });
   } catch { return send(res, 502, { error: "连接模型服务失败。" }); }
   if (!upstream.ok) return send(res, 502, { error: "模型识别失败，请检查 API 配置。" });
   try {
     const result = await upstream.json();
-    const output = (result.output || []).flatMap((item) => item.content || []).find((item) => item.type === "output_text")?.text;
+    const output = result.choices?.[0]?.message?.content;
     const parsed = JSON.parse(output);
     if (parsed.id && !candidates.some((candidate) => candidate.id === parsed.id)) throw new Error("invalid candidate");
     return send(res, 200, parsed);
