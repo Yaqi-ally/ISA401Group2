@@ -9,4 +9,9 @@ window.AI_CONFIG = {
   apiKey: "sk-c34a0edae6074b2a8c366abb44e02966",
   baseUrl: "https://api.deepseek.com",
   model: "deepseek-chat",
+
+  // 自定义 AI 回答要求：写在下面的引号里，会追加到系统提示词末尾，立即生效。
+  // 例如：语气更口语化 / 每条建议不超过 30 字 / 多点明赠品差异 / 不要出现"建议"这个词。
+  // 不想改动时保持空字符串即可。
+  extraPrompt: "",
 };

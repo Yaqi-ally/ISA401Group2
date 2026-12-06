@@ -551,7 +551,8 @@ async function requestDeepSeekAnalysis(payload, statusNode, streamNode) {
       stream: true,
       response_format: { type: "json_object" },
       messages: [
-        { role: "system", content: analysisInstructions() },
+        { role: "system", content: analysisInstructions()
+          + (config.extraPrompt ? ` 附加要求：${String(config.extraPrompt).slice(0, 500)}` : "") },
         { role: "user", content: JSON.stringify(payload) },
       ],
     }),
@@ -581,6 +582,50 @@ async function requestDeepSeekAnalysis(payload, statusNode, streamNode) {
   return finishAnalysis(result);
 }
 
+async function requestDeepSeekFollowup(payload, statusNode, streamNode) {
+  const config = window.AI_CONFIG || {};
+  if (!config.apiKey) throw new Error("静态托管未配置 AI 后端，且 ai-config.js 中还没有 DeepSeek API Key。");
+  const baseUrl = String(config.baseUrl || "https://api.deepseek.com").replace(/\/+$/, "");
+  statusNode.textContent = "AI 正在回答追问…";
+  streamNode.dataset.mode = "answer";
+  streamNode.textContent = "";
+  const response = await fetch(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
+    signal: aiController.signal,
+    body: JSON.stringify({
+      model: config.model || "deepseek-chat",
+      stream: true,
+      messages: [
+        { role: "system", content: "你是谨慎、客观的直播购物比价助手，用户正在就同一份比价小票追问。回答要求：只依据给定 JSON 数据作答；数字必须原样引用，不得改写、换算、推算或四舍五入；数据里没有的信息（保质期、库存、真伪、历史价、其他平台等）直接回答“数据里没有”，不猜测、不引入外部常识；用中文自然回答，简洁，通常 1–4 句，不加标题和列表，除非用户要求；不用营销话术。"
+          + (config.extraPrompt ? ` 附加要求：${String(config.extraPrompt).slice(0, 500)}` : "") },
+        { role: "user", content: JSON.stringify(payload) },
+      ],
+    }),
+  });
+  if (!response.ok || !response.body) throw new Error("DeepSeek 接口返回错误，请检查 Key、额度与模型配置。");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let boundary;
+    while ((boundary = buffer.indexOf("\n\n")) >= 0) {
+      const frame = buffer.slice(0, boundary); buffer = buffer.slice(boundary + 2);
+      const dataLine = frame.split("\n").find((line) => line.startsWith("data: "));
+      if (!dataLine || dataLine === "data: [DONE]") continue;
+      let chunk; try { chunk = JSON.parse(dataLine.slice(6)); } catch { continue; }
+      if (chunk.error) throw new Error(chunk.error.message || "DeepSeek 返回错误。");
+      const text = chunk.choices?.[0]?.delta?.content || "";
+      if (text) streamNode.textContent += text;
+    }
+  }
+  if (!streamNode.textContent.trim()) throw new Error("AI 没有返回内容，请重试。");
+  return streamNode.textContent;
+}
+
 async function requestAiAnalysis(question = "") {
   const statusNode = document.getElementById("aiStatus");
   const adviceNode = document.getElementById("ruleAdvice");
@@ -590,7 +635,11 @@ async function requestAiAnalysis(question = "") {
   aiController = new AbortController();
   const streamNode = document.getElementById("aiStreamText");
   const structuredNode = document.getElementById("aiStructured");
-  streamNode.hidden = false; streamNode.textContent = "正在连接模型…"; structuredNode.replaceChildren();
+  const isFollowup = Boolean(question);
+  streamNode.hidden = false;
+  delete streamNode.dataset.mode;
+  streamNode.textContent = "正在连接模型…";
+  if (!isFollowup) structuredNode.replaceChildren();
   const lines = buildReceipt([...selected.keys()].map(getOffer), conversionMethod);
   const payload = {
     scene: selectedScene,
@@ -601,6 +650,12 @@ async function requestAiAnalysis(question = "") {
     offers: lines.map((line) => ({ room: getRoom(line.offer).name, platform: getRoom(line.offer).platform, official: getRoom(line.offer).official, online: getRoom(line.offer).online, buyers: line.offer.buyers, heatPercent: heatRate(line.offer), name: line.offer.name, paidPrice: line.outlay, effectivePrice: line.effectiveOutlay, size: line.size, unitPrice: line.unitCost, expiry: line.offer.expiry ?? null, terms: line.offer.terms, gifts: line.offer.gifts.map((gift) => ({ name: gift.name, estimate: giftEstimate(gift)?.price ?? null })) })),
   };
   try {
+    if (isFollowup) {
+      const answer = await requestDeepSeekFollowup(payload, statusNode, streamNode);
+      aiHistory.push({ question, answer });
+      statusNode.textContent = "AI 已回答追问（仅引用小票数据，未重新计算数字）。";
+      return;
+    }
     let result;
     try {
       result = await requestServerAnalysis(payload, statusNode, streamNode);
@@ -609,12 +664,16 @@ async function requestAiAnalysis(question = "") {
       result = await requestDeepSeekAnalysis(payload, statusNode, streamNode);
     }
     renderStructuredAnalysis(result, structuredNode);
-    if (question) aiHistory.push({ question, answer: result.conclusion });
     streamNode.hidden = true;
     adviceNode.textContent = result.recommendation;
     statusNode.textContent = "AI 分析完成。表格中的数字由程序计算；建议仅解释这些数据。";
   } catch (error) {
     if (error.name === "AbortError") return;
+    if (isFollowup) {
+      streamNode.hidden = true;
+      statusNode.textContent = `${error.message}`;
+      return;
+    }
     streamNode.hidden = true;
     renderRuleFallback(lines, activeProduct.unit, structuredNode, sceneValue());
     statusNode.textContent = `${error.message} 已切换为本地规则建议。`;
@@ -709,7 +768,11 @@ receiptBody.addEventListener("change", (event) => {
 receiptBody.addEventListener("submit", (event) => {
   if (event.target.id !== "aiFollowupForm") return;
   event.preventDefault();
-  requestAiAnalysis(document.getElementById("aiQuestion").value.trim());
+  const questionInput = document.getElementById("aiQuestion");
+  const question = questionInput.value.trim();
+  if (!question) { questionInput.focus(); return; }
+  questionInput.value = "";
+  requestAiAnalysis(question);
 });
 
 sort.addEventListener("change", () => {

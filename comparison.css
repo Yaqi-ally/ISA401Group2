@@ -594,6 +594,17 @@
   margin-top: 10px;
 }
 
+/* 追问回答：AI 自由作答的文本块 */
+.ai-stream-text[data-mode="answer"] {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px dashed rgba(23, 34, 77, 0.28);
+  border-radius: 8px;
+  background: #fffaf1;
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+
 .paper-summary span,
 .paper-summary strong {
   color: var(--red);
