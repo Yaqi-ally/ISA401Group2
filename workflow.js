@@ -456,9 +456,9 @@ function openReceipt() {
         <label for="purchaseScene">购买场景</label>
         <select id="purchaseScene">${["日常自用", "试用", "送礼", "囤货"].map((value) => `<option ${value === selectedScene ? "selected" : ""}>${value}</option>`).join("")}</select>
         <h3>AI 购买建议</h3><p id="ruleAdvice">${escapeHtml(groundedAdvice)}</p>
-        <div id="aiStreamText" class="ai-stream-text" aria-live="polite" hidden></div>
         <div id="aiStructured"></div>
-        <form id="aiFollowupForm"><label for="aiQuestion">继续追问</label><div class="demo-search-row"><input id="aiQuestion" maxlength="500" placeholder="例如：我只用来试用，怎么选？"><button type="submit" class="search-submit">发送</button></div></form>
+        <div id="aiStreamText" class="ai-stream-text" aria-live="polite" hidden></div>
+        <form id="aiFollowupForm"><label for="aiQuestion">继续追问</label><div class="demo-search-row"><input id="aiQuestion" maxlength="500" autocomplete="off" placeholder="例如：我只用来试用，怎么选？"><button type="submit" class="search-submit">发送</button></div></form>
         <p id="aiStatus" role="status">正在连接真实 AI 接口…</p></section>`;
     receiptBody.innerHTML = `<article class="mechanism-paper workflow-paper">
       <header class="mechanism-paper-head">
@@ -623,6 +623,7 @@ async function requestDeepSeekFollowup(payload, statusNode, streamNode) {
     }
   }
   if (!streamNode.textContent.trim()) throw new Error("AI 没有返回内容，请重试。");
+  streamNode.scrollIntoView({ behavior: reduceMotion.matches ? "auto" : "smooth", block: "nearest" });
   return streamNode.textContent;
 }
 
