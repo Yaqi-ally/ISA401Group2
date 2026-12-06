@@ -577,6 +577,23 @@
   line-height: 1.55;
 }
 
+/* AI 购买建议区元素较多，两列网格会把内容挤成竖排；单独改为单列纵向排布 */
+.paper-summary[aria-label="AI 分析"] {
+  display: block;
+}
+
+.paper-summary[aria-label="AI 分析"] > details {
+  margin: 8px 0;
+}
+
+.paper-summary[aria-label="AI 分析"] > h3 {
+  margin: 14px 0 6px;
+}
+
+.paper-summary[aria-label="AI 分析"] > form {
+  margin-top: 10px;
+}
+
 .paper-summary span,
 .paper-summary strong {
   color: var(--red);
