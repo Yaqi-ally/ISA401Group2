@@ -1,6 +1,8 @@
 const cache = globalThis.__liveOffsetAiCache ??= new Map();
 const limits = globalThis.__liveOffsetAiLimits ??= new Map();
-const model = process.env.OPENAI_MODEL || "gpt-6.1-terra";
+const apiKey = process.env.DEEPSEEK_API_KEY || process.env.AI_API_KEY || process.env.OPENAI_API_KEY;
+const baseUrl = (process.env.AI_BASE_URL || "https://api.deepseek.com").replace(/\/+$/, "");
+const model = process.env.AI_MODEL || "deepseek-chat";
 const ttl = 5 * 60_000;
 
 function emit(res, name, value) { res.write(`event: ${name}\ndata: ${JSON.stringify(value)}\n\n`); }
@@ -28,13 +30,21 @@ export default async function handler(req, res) {
   if (cache.has(key) && now - cache.get(key).time < ttl) {
     emit(res, "status", { message: "使用 5 分钟内的缓存结果" }); emit(res, "done", cache.get(key).value); res.end(); return;
   }
-  if (!process.env.OPENAI_API_KEY) { emit(res, "error", { error: "云函数未配置 OPENAI_API_KEY。" }); res.end(); return; }
+  if (!apiKey) { emit(res, "error", { error: "云函数未配置 DEEPSEEK_API_KEY。" }); res.end(); return; }
 
   const instructions = "你是谨慎、客观的直播购物比价助手。只依据给定 JSON；绝不可改写/推算/编造关键数字，数字由程序计算。分析性价比、赠品实用性、渠道可靠性（只按 official 字段表述，不推断真假）、用户场景、容量与保质期。缺失信息必须点明，不要营销话术。根据场景自用/送礼/囤货/试用给出建议。严格输出 JSON：recommendation 字符串，conclusion 字符串，pros 数组（对象含 offer 字符串、advantages 字符串数组、disadvantages 字符串数组），risks 字符串数组。risks 最后一项必须提示会员价、平台券未计入。";
   try {
-    const upstream = await fetch("https://api.openai.com/v1/responses", {
-      method: "POST", headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, instructions, input: JSON.stringify({ scene: input.scene, question: input.question, history, product: input.product, giftMethod: input.giftMethod, offers: input.offers }), text: { format: { type: "json_object" } }, stream: true, store: false }),
+    const upstream = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        stream: true,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: instructions },
+          { role: "user", content: JSON.stringify({ scene: input.scene, question: input.question, history, product: input.product, giftMethod: input.giftMethod, offers: input.offers }) },
+        ],
+      }),
       signal: AbortSignal.timeout(45_000),
     });
     if (!upstream.ok) { emit(res, "error", { error: "模型服务失败，请检查 Key、额度和模型配置。" }); res.end(); return; }
@@ -46,7 +56,8 @@ export default async function handler(req, res) {
         const line = frame.split("\n").find((entry) => entry.startsWith("data: "));
         if (!line || line === "data: [DONE]") continue;
         let payload; try { payload = JSON.parse(line.slice(6)); } catch { continue; }
-        if (payload.type === "response.output_text.delta") { output += payload.delta || ""; emit(res, "delta", { text: payload.delta || "" }); }
+        const text = payload.choices?.[0]?.delta?.content || "";
+        if (text) { output += text; emit(res, "delta", { text }); }
       }
     }
     const result = JSON.parse(output);
