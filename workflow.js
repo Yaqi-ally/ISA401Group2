@@ -642,13 +642,15 @@ async function requestAiAnalysis(question = "") {
   streamNode.textContent = "正在连接模型…";
   if (!isFollowup) structuredNode.replaceChildren();
   const lines = buildReceipt([...selected.keys()].map(getOffer), conversionMethod);
+  // 发给 AI 的数字统一保留两位小数，避免回答里出现 21.096774193548388 这类长小数
+  const aiNumber = (value) => (typeof value === "number" && Number.isFinite(value) ? Math.round(value * 100) / 100 : value ?? null);
   const payload = {
     scene: selectedScene,
     question,
     history: aiHistory.slice(-8),
     product: { name: activeProduct.name, unit: activeProduct.unit },
     giftMethod: conversionMethod,
-    offers: lines.map((line) => ({ room: getRoom(line.offer).name, platform: getRoom(line.offer).platform, official: getRoom(line.offer).official, online: getRoom(line.offer).online, buyers: line.offer.buyers, heatPercent: heatRate(line.offer), name: line.offer.name, paidPrice: line.outlay, effectivePrice: line.effectiveOutlay, size: line.size, unitPrice: line.unitCost, expiry: line.offer.expiry ?? null, terms: line.offer.terms, gifts: line.offer.gifts.map((gift) => ({ name: gift.name, estimate: giftEstimate(gift)?.price ?? null })) })),
+    offers: lines.map((line) => ({ room: getRoom(line.offer).name, platform: getRoom(line.offer).platform, official: getRoom(line.offer).official, online: getRoom(line.offer).online, buyers: line.offer.buyers, heatPercent: aiNumber(heatRate(line.offer)), name: line.offer.name, paidPrice: aiNumber(line.outlay), effectivePrice: aiNumber(line.effectiveOutlay), size: aiNumber(line.size), unitPrice: aiNumber(line.unitCost), expiry: line.offer.expiry ?? null, terms: line.offer.terms, gifts: line.offer.gifts.map((gift) => ({ name: gift.name, estimate: aiNumber(giftEstimate(gift)?.price) })) })),
   };
   try {
     if (isFollowup) {
