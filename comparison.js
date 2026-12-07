@@ -106,7 +106,8 @@ export function measureOffer(offer, method = "equivalent") {
     purchasedSize,
   );
   const outlay = offer.shipping === null ? null : offer.price + offer.shipping;
-  const unverifiedSize = offer.gifts.some((gift) => gift.sameItemSize === null || (!gift.sameItemSize && method === "equivalent" && !gift.equivalentSize));
+  // 与导入器口径一致：仅“完全无法核实”的赠品（无同款容量也无估值）阻塞单价
+  const unverifiedSize = offer.gifts.some((gift) => gift.sameItemSize === null && gift.estimatedValue == null);
   const effectiveOutlay = outlay === null ? null : Math.max(0, outlay - (method === "deduct" ? otherGiftValue : 0));
   const unitCost = effectiveOutlay === null || unverifiedSize || size <= 0 ? null : effectiveOutlay / size;
   return { size, purchasedSize, otherGiftSize, otherGiftValue, effectiveOutlay, outlay, unitCost, unverifiedSize };
