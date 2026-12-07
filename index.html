@@ -132,7 +132,6 @@
       <nav class="main-nav" aria-label="主要导航">
         <a href="#top" aria-current="page">首页</a>
         <a href="#offers">直播货架</a>
-        <a href="#popularProducts">热门商品</a>
         <a href="./results.html">同款比价</a>
         <a class="compare-launch" href="./results.html">比价清单</a>
       </nav>
@@ -158,11 +157,16 @@
               <span aria-hidden="true">→</span>
             </a>
           </div>
-          <dl class="hero-stats" aria-label="数据概况">
-            <div><dt id="demoOfferCount">—</dt><dd>条真实报价</dd></div>
-            <div><dt id="demoRoomCount">—</dt><dd>个直播间</dd></div>
-            <div><dt id="demoGiftCount">—</dt><dd>条含赠品</dd></div>
-          </dl>
+          <form class="search-entry demo-search" id="offerSearchForm" action="./results.html" method="get">
+            <label class="demo-a11y" for="offerSearch">商品名或分享链接</label>
+            <div class="demo-search-row">
+              <div class="search-line">
+                <span class="search-lens" aria-hidden="true"></span>
+                <input id="offerSearch" name="q" type="search" required placeholder="商品名或分享链接" autocomplete="off" />
+              </div>
+              <button class="search-submit" type="submit">搜索同款 <span aria-hidden="true">↗</span></button>
+            </div>
+          </form>
         </div>
 
         <div class="beauty-basket reveal" data-draggable-stage role="group" aria-label="美妆购物托盘">
@@ -210,22 +214,8 @@
       <section class="catalog comparison-workflow" id="offers" aria-labelledby="offers-title">
         <header class="section-heading shelf-heading">
           <h2 id="offers-title">直播货架</h2>
-          <form class="search-entry demo-search" id="offerSearchForm" action="./results.html" method="get">
-            <label class="demo-a11y" for="offerSearch">商品名或分享链接</label>
-            <div class="demo-search-row">
-              <div class="search-line">
-                <span class="search-lens" aria-hidden="true"></span>
-                <input id="offerSearch" name="q" type="search" required placeholder="商品名或分享链接" autocomplete="off" />
-              </div>
-              <button class="search-submit" type="submit">搜索同款 <span aria-hidden="true">↗</span></button>
-            </div>
-          </form>
         </header>
         <nav class="catalog-categories" id="categoryEntrances" aria-label="品类入口"></nav>
-        <section class="catalog-highlight" aria-label="推荐商品">
-          <article><h3>近期性价比之王</h3><ul id="bestValueProducts" class="shelf-product-list"></ul></article>
-          <article><h3>热门商品</h3><ul id="popularProducts" class="shelf-product-list"></ul></article>
-        </section>
         <div class="catalog-controls" aria-label="商品筛选和排序">
           <label>品类 <select id="catalogCategory"><option value="全部">全部</option></select></label>
           <label>品牌 <select id="catalogBrand"><option value="全部">全部</option></select></label>
@@ -240,9 +230,6 @@
 
     <footer class="site-footer">
       <p>LIVE OFFSET / 直播美妆比价实验</p>
-      <p>
-        数据来自真实直播间采集（真实采集批次 02 · 2026-12-07）。
-      </p>
       <a href="#top">回到顶部 ↑</a>
     </footer>
 

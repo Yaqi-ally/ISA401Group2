@@ -6,9 +6,6 @@ const legacyOffer = pageUrl.searchParams.get("offer");
 if (legacyOffer) window.location.replace(resultUrl({ offer: legacyOffer }, pageUrl));
 
 const currentOffers = offers.filter(isAvailable);
-document.getElementById("demoOfferCount").textContent = currentOffers.length;
-document.getElementById("demoRoomCount").textContent = new Set(currentOffers.map((offer) => offer.roomId)).size;
-document.getElementById("demoGiftCount").textContent = currentOffers.filter((offer) => offer.gifts.length).length;
 
 const shelf = document.getElementById("shelfProducts");
 const catalogProducts = products.filter((item) => currentOffers.some((offer) => offer.productId === item.id));
@@ -87,11 +84,6 @@ for (const value of categories) {
   link.addEventListener("click", () => { category.value = value; renderCatalog(); });
   document.getElementById("categoryEntrances").append(link);
 }
-const best = [...catalogProducts].sort((a, b) => (productStats(a).minUnit ?? Infinity) - (productStats(b).minUnit ?? Infinity))[0];
-const popular = [...catalogProducts].sort((a, b) => productStats(b).heat - productStats(a).heat)[0];
-if (best) makeProductCard(best, document.getElementById("bestValueProducts"));
-if (popular) makeProductCard(popular, document.getElementById("popularProducts"));
-
 const form = document.getElementById("offerSearchForm");
 const input = form.elements.q;
 
