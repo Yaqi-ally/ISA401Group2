@@ -34,6 +34,12 @@
   padding-bottom: 17px;
 }
 
+/* hero 区的搜索框：与上方按钮拉开距离 */
+.hero-copy .hero-search {
+  margin-top: 30px;
+  max-width: 620px;
+}
+
 .demo-search-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
