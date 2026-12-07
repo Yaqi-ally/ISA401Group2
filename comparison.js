@@ -30,6 +30,7 @@ export function searchProducts(query, pageUrl) {
   const linkPaths = [sitePath, sitePath + "index.html", sitePath + "results.html"];
   const sharedUrls = query.match(/https?:\/\/[^\s<>"'，。；！？]+/gi) || [];
   if (sharedUrls.length) {
+    const linkKey = (u) => u.origin + u.pathname.replace(/\/+$/, "");
     for (const sharedUrl of sharedUrls) {
       let url;
       try {
@@ -41,6 +42,23 @@ export function searchProducts(query, pageUrl) {
       const offerId = url.searchParams.get("offer") || url.searchParams.get("id") || url.searchParams.get("itemId");
       const offer = getOffer(offerId) || offers.find((item) => item.platformProductId && item.platformProductId === offerId);
       if (offer && isAvailable(offer)) return { products: [getProduct(offer.productId)], offer };
+    }
+    // 平台商品链接（淘宝/抖音短链等）：按“协议+域名+路径”匹配商品档案，追踪参数不参与比较
+    for (const sharedUrl of sharedUrls) {
+      let url;
+      try {
+        url = new URL(sharedUrl.replace(/[)\]）】,.;!?]+$/, ""));
+      } catch {
+        continue;
+      }
+      const hit = products.find((product) => (product.platformLinks || []).some((link) => {
+        try {
+          return linkKey(new URL(link)) === linkKey(url);
+        } catch {
+          return false;
+        }
+      }));
+      if (hit) return { products: [hit] };
     }
   }
 
