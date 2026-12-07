@@ -53,7 +53,7 @@ function makeProductCard(product, list) {
   category.textContent = `${product.brand || product.aliases[0]} · ${product.category}`;
   const name = document.createElement("strong"); name.textContent = product.name;
   const meta = document.createElement("small");
-  meta.textContent = `规格 ${sizes.join("/")}${product.unit} · 最低折算单价 ${stats.minUnit === null ? "待核对" : `¥${stats.minUnit.toFixed(2)}/${product.unit}`} · ${stats.listings.length} 个直播间 · ◉ 演示直播`;
+  meta.textContent = `规格 ${sizes.join("/")}${product.unit} · 最低折算单价 ${stats.minUnit === null ? "待核对" : `¥${stats.minUnit.toFixed(2)}/${product.unit}`} · ${stats.listings.length} 个直播间 · ◉ 真实直播`;
   const arrow = document.createElement("span");
   arrow.setAttribute("aria-hidden", "true");
   arrow.textContent = "↗";
@@ -94,14 +94,6 @@ if (popular) makeProductCard(popular, document.getElementById("popularProducts")
 
 const form = document.getElementById("offerSearchForm");
 const input = form.elements.q;
-form.querySelector(".demo-examples").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-search-example]");
-  if (!button) return;
-  input.value = button.dataset.searchExample === "link"
-    ? `【演示商品】澄光屏障修护精华 ${resultUrl({ offer: "repair-refill" }, pageUrl)}`
-    : button.dataset.searchExample;
-  form.requestSubmit();
-});
 
 function stickerOutline(image) {
   const canvas = document.createElement("canvas");

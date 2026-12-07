@@ -1,4 +1,4 @@
-import { products, rooms, snapshot } from "./demo-data.js";
+import { products, rooms, offers, snapshot } from "./demo-data.js";
 import {
   buildReceipt, getOffer, getProduct, getRoom, isAvailable, measureOffer, heatRate, giftEstimate, giftEstimates,
   offersForProduct, resultUrl, searchProducts,
@@ -7,6 +7,18 @@ import {
 const MIN_SELECTION = 2;
 const MAX_SELECTION = 3;
 const pageUrl = new URL(window.location.href);
+
+// 从采集数据里汇总异款赠品的真实估值（来自收集表“估值”列）
+function collectedEstimates() {
+  const seen = new Map();
+  for (const offer of offers) {
+    for (const gift of offer.gifts) {
+      if (gift.sameItemSize || gift.estimatedValue == null || seen.has(gift.name)) continue;
+      seen.set(gift.name, { name: gift.name, price: gift.estimatedValue, basis: "采集表估值", updated: snapshot.date });
+    }
+  }
+  return [...seen.values()];
+}
 const selected = new Map();
 const roomMoves = new WeakMap();
 const pendingFlights = new Map();
@@ -90,7 +102,7 @@ function offerCard(offer) {
         <p>运费：${offer.shipping === null ? "待核对" : offer.shipping === 0 ? "包邮" : money(offer.shipping)}</p>
       </details>
       <div class="demo-offer-actions">
-        <a href="${escapeHtml(resultUrl({ offer: offer.id }, pageUrl))}" target="_blank" rel="noopener">演示商品链接 <span aria-hidden="true">↗</span><span class="demo-a11y">（新标签页）</span></a>
+        <a href="${escapeHtml(resultUrl({ offer: offer.id }, pageUrl))}" target="_blank" rel="noopener">商品链接 <span aria-hidden="true">↗</span><span class="demo-a11y">（新标签页）</span></a>
         <label class="offer-pick">
           <input class="demo-a11y" type="checkbox" data-toggle-offer="${id}" aria-label="选择${escapeHtml(offer.name)}" />
           <span class="offer-pick-box" aria-hidden="true">✓</span>
@@ -117,7 +129,7 @@ function renderRooms() {
   }
   const summary = document.getElementById("matchSummary");
   summary.hidden = false;
-  summary.textContent = `${groups.size} 个模拟直播间 · ${matches.length} 条可选机制`;
+  summary.textContent = `${groups.size} 个直播间 · ${matches.length} 条可选机制`;
   roomList.innerHTML = [...groups.values()].map((group) => {
     const room = getRoom(group[0]);
     return `<section class="demo-room" data-room-id="${escapeHtml(room.id)}" aria-labelledby="room-${escapeHtml(room.id)}">
@@ -387,9 +399,9 @@ function receiptTable(lines, unit) {
     ["含运费到手价", "", (line) => line.outlay === null
       ? `${money(line.offer.price)} + 待核运费` : `<b>${money(line.outlay)}</b>`, "lowestOutlay"],
     ["同款总量", "正装 + 同款赠品", (line) => `<b>${decimal.format(line.size)} ${unit}</b>${line.unverifiedSize ? "<small>已确认部分</small>" : ""}`],
-    ["异款赠品估值", "统一演示估价表", (line) => line.offer.gifts.filter((gift) => !gift.sameItemSize).map((gift) => `<p>${escapeHtml(gift.name)} ×${gift.quantity}：${giftEstimate(gift) ? money(giftEstimate(gift).price * gift.quantity) : "待估价"}</p>`).join("") || "无"],
+    ["异款赠品估值", "采集表估值", (line) => line.offer.gifts.filter((gift) => !gift.sameItemSize).map((gift) => `<p>${escapeHtml(gift.name)} ×${gift.quantity}：${giftEstimate(gift) ? money(giftEstimate(gift).price * gift.quantity) : "待估价"}</p>`).join("") || "无"],
     ["热度", "购买人数 ÷ 在线人数", (line) => { const rate = heatRate(line.offer); return rate === null ? "待采集" : `<b>${rate.toFixed(1)}%</b>`; }],
-    ["直播间入口", "演示链接", (line) => `<a href="${escapeHtml(line.offer.liveUrl || resultUrl({ offer: line.offer.id }, pageUrl))}" target="_blank" rel="noopener">${escapeHtml(getRoom(line.offer).name)} ↗</a>`],
+    ["直播间入口", "点击打开直播间或商品页", (line) => `<a href="${escapeHtml(line.offer.liveUrl || resultUrl({ offer: line.offer.id }, pageUrl))}" target="_blank" rel="noopener">${escapeHtml(getRoom(line.offer).name)} ↗</a>`],
     ["赠品明细", "", (line) => giftList(line.offer.gifts, activeProduct)],
     ["下单条件", "", (line) => {
       const { offer } = line;
@@ -452,7 +464,7 @@ function openReceipt() {
       <section class="paper-summary" aria-label="AI 分析"><label for="giftMethod">异款赠品口径</label>
         <select id="giftMethod"><option value="equivalent" ${conversionMethod === "equivalent" ? "selected" : ""}>折成等效容量</option><option value="deduct" ${conversionMethod === "deduct" ? "selected" : ""}>从到手价扣除赠品估值</option></select>
         <p id="giftMethodNote">${conversionMethod === "equivalent" ? "单价 = 到手价 ÷（正装 + 同款小样 + 异款赠品等效容量）" : "单价 =（到手价 − 异款赠品估值）÷（正装 + 同款小样）"}</p>
-        <details><summary>赠品统一估价表（演示值）</summary><ul>${giftEstimates.map((gift) => `<li>${escapeHtml(gift.name)}：${money(gift.price)}；${escapeHtml(gift.basis)}；更新 ${gift.updated}</li>`).join("")}</ul></details>
+        <details><summary>赠品估价表（采集值）</summary><ul>${collectedEstimates().map((gift) => `<li>${escapeHtml(gift.name)}：${money(gift.price)}；${escapeHtml(gift.basis)}；更新 ${gift.updated}</li>`).join("")}</ul></details>
         <label for="purchaseScene">购买场景</label>
         <select id="purchaseScene">${["日常自用", "试用", "送礼", "囤货"].map((value) => `<option ${value === selectedScene ? "selected" : ""}>${value}</option>`).join("")}</select>
         <h3>AI 购买建议</h3><p id="ruleAdvice">${escapeHtml(groundedAdvice)}</p>
@@ -797,7 +809,7 @@ if (linkedOffer && isAvailable(linkedOffer)) {
   revealProduct(getProduct(linkedOffer.productId), linkedOffer);
 } else if (params.has("offer")) {
   searchInput.value = "";
-  showCandidates(suggestions, "这个演示链接当前没有可选报价，可以试试以下商品。");
+  showCandidates(suggestions, "这个链接当前没有可选报价，可以试试以下商品。");
 } else if (product && offersForProduct(product.id).length) {
   revealProduct(product);
 } else if (query) {

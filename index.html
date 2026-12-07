@@ -129,16 +129,11 @@
         <img class="brand-sticker" src="./assets/tray-stickers/wordmark.webp" alt="LIVE OFFSET" width="81" height="54" />
         <span class="wordmark-sub"><span>直播比价</span><span>研究所</span></span>
       </a>
-      <p class="snapshot-pill" role="status">
-        <span class="pulse-dot" aria-hidden="true"></span>
-        演示模式 · 模拟报价
-      </p>
       <nav class="main-nav" aria-label="主要导航">
         <a href="#top" aria-current="page">首页</a>
         <a href="#offers">直播货架</a>
         <a href="#popularProducts">热门商品</a>
         <a href="./results.html">同款比价</a>
-        <a href="#method">怎么比</a>
         <a class="compare-launch" href="./results.html">比价清单</a>
       </nav>
     </header>
@@ -163,9 +158,9 @@
               <span aria-hidden="true">→</span>
             </a>
           </div>
-          <dl class="hero-stats" aria-label="演示数据概况">
-            <div><dt id="demoOfferCount">—</dt><dd>条模拟报价</dd></div>
-            <div><dt id="demoRoomCount">—</dt><dd>个演示直播间</dd></div>
+          <dl class="hero-stats" aria-label="数据概况">
+            <div><dt id="demoOfferCount">—</dt><dd>条真实报价</dd></div>
+            <div><dt id="demoRoomCount">—</dt><dd>个直播间</dd></div>
             <div><dt id="demoGiftCount">—</dt><dd>条含赠品</dd></div>
           </dl>
         </div>
@@ -224,10 +219,6 @@
               </div>
               <button class="search-submit" type="submit">搜索同款 <span aria-hidden="true">↗</span></button>
             </div>
-            <div class="demo-examples">
-              <button class="demo-example" type="button" data-search-example="澄光修护">试搜「澄光修护」</button>
-              <button class="demo-example" type="button" data-search-example="link">使用演示链接</button>
-            </div>
           </form>
         </header>
         <nav class="catalog-categories" id="categoryEntrances" aria-label="品类入口"></nav>
@@ -245,31 +236,12 @@
         <ul id="shelfProducts" class="shelf-product-list" aria-label="直播货架商品"></ul>
       </section>
 
-      <section class="method" id="method" aria-labelledby="method-title">
-        <header class="method-heading reveal">
-          <h2 id="method-title">最低价之前，还有三道题。</h2>
-        </header>
-        <div class="method-grid">
-          <article class="method-card reveal">
-            <h3>规格一样吗？</h3>
-            <p>把应付价和运费加起来，除以正装与已确认的同款赠品总量。用每毫升成本比较不同套装。</p>
-          </article>
-          <article class="method-card reveal">
-            <h3>赠品有什么不同？</h3>
-            <p>化妆包、面膜等其他赠品单独列在小票上。小票会提示哪些赠品只在所选的一条机制里出现。</p>
-          </article>
-          <article class="method-card reveal">
-            <h3>条件够得着吗？</h3>
-            <p>领券、会员资格和运费都可能改变到手成本。遇到缺失信息，小票会标出待核对的内容。</p>
-          </article>
-        </div>
-      </section>
     </main>
 
     <footer class="site-footer">
       <p>LIVE OFFSET / 直播美妆比价实验</p>
       <p>
-        课程演示 · 直播间、报价与商品链接均为模拟数据。
+        数据来自真实直播间采集（真实采集批次 02 · 2026-12-07）。
       </p>
       <a href="#top">回到顶部 ↑</a>
     </footer>
