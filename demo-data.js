@@ -2,15 +2,15 @@
 export const snapshot = { label: "真实采集批次 02", date: "2026-12-07" };
 
 export const products = [
-  { id: "p01", name: "珀莱雅双抗面膜特证版", aliases: ["珀莱雅", "双抗面膜", "面膜", "补水", "美白"], category: "面膜", brand: "珀莱雅", unit: "片", platformLinks: ["https://m.tb.cn/h.jt2zVEl", "https://m.tb.cn/h.js8DU0W"] },
-  { id: "p02", name: "欧莱雅经典版玻色因水乳", aliases: ["欧莱雅", "水乳", "玻色因", "补水", "抗老"], category: "水乳", brand: "欧莱雅", unit: "ml", platformLinks: ["https://m.tb.cn/h.jsjS918"] },
-  { id: "p03", name: "欧诗漫珍珠美白淡斑面膜", aliases: ["欧诗漫", "美白", "面膜", "淡斑", "保湿"], category: "面膜", brand: "欧诗漫", unit: "片", platformLinks: ["https://m.tb.cn/h.jtduEdj", "https://m.tb.cn/h.jsQaKbW"] },
-  { id: "p04", name: "olay玉兰油抗糖小白瓶面膜", aliases: ["olay", "玉兰油", "面膜", "美白", "抗糖"], category: "面膜", brand: "olay", unit: "片", platformLinks: ["https://m.tb.cn/h.jJumcjW", "https://e.tb.cn/h.jsQgwadsmigaiG5"] },
-  { id: "p05", name: "TF口红超细管115事后红茶雾棕", aliases: ["TF", "口红", "唇釉", "哑光", "汤姆福特"], category: "口红", brand: "TF", unit: "g", platformLinks: ["https://m.tb.cn/h.jtWjMy0", "https://m.tb.cn/h.jsQrpXC"] },
-  { id: "p06", name: "圣罗兰YSL裸粉管口红", aliases: ["YSL", "圣罗兰", "裸粉管口红", "口红"], category: "口红", brand: "YSL", unit: "g", platformLinks: ["https://m.tb.cn/h.jtWwD4Y", "https://m.tb.cn/h.jIaAbyd"] },
-  { id: "p07", name: "珀莱雅红宝石水乳套装", aliases: ["珀莱雅红宝石", "红宝石水乳", "红宝石2.0"], category: "护肤套装", brand: "珀莱雅", unit: "ml", platformLinks: ["https://v.douyin.com/A2wOIMJVHUg", "https://tao.hooos.com/goods_oKPDRPzOurtK9ON2wZzhD9efntN-ZWRNNbuRepxqyk7IM.html", "https://v.douyin.com/KcEPHwWO0NU", "https://v.douyin.com/IKllQfnVltA", "https://v.douyin.com/Dod9GW5Jp-Y"] },
-  { id: "p08", name: "兰蔻小白管防晒乳", aliases: ["兰蔻小白管", "兰蔻轻透水漾", "Aqua Gel"], category: "防晒", brand: "兰蔻", unit: "ml", platformLinks: ["https://m.tb.cn/h.jIaJBfZ", "https://m.tb.cn/h.jIaG4VZ", "https://m.tb.cn/h.jsQEEit"] },
-  { id: "p09", name: "薇诺娜特护面膜", aliases: ["薇诺娜特护", "舒敏保湿特护面膜", "Winona特护面膜"], category: "面膜", brand: "薇诺娜", unit: "片", platformLinks: ["https://m.tb.cn/h.js9vgo7", "https://e.tb.cn/h.jrRXTX9Iq22fMt1"] },
+  { id: "p01", name: "珀莱雅双抗面膜特证版", aliases: ["珀莱雅", "双抗面膜", "面膜", "补水", "美白"], category: "面膜", brand: "珀莱雅", unit: "片", image: "./assets/products/import-p01.webp", platformLinks: ["https://m.tb.cn/h.jt2zVEl", "https://m.tb.cn/h.js8DU0W"] },
+  { id: "p02", name: "欧莱雅经典版玻色因水乳", aliases: ["欧莱雅", "水乳", "玻色因", "补水", "抗老"], category: "水乳", brand: "欧莱雅", unit: "ml", image: "./assets/products/import-p02.webp", platformLinks: ["https://m.tb.cn/h.jsjS918"] },
+  { id: "p03", name: "欧诗漫珍珠美白淡斑面膜", aliases: ["欧诗漫", "美白", "面膜", "淡斑", "保湿"], category: "面膜", brand: "欧诗漫", unit: "片", image: "./assets/products/import-p03.webp", platformLinks: ["https://m.tb.cn/h.jtduEdj", "https://m.tb.cn/h.jsQaKbW"] },
+  { id: "p04", name: "olay玉兰油抗糖小白瓶面膜", aliases: ["olay", "玉兰油", "面膜", "美白", "抗糖"], category: "面膜", brand: "olay", unit: "片", image: "./assets/products/import-p04.webp", platformLinks: ["https://m.tb.cn/h.jJumcjW", "https://e.tb.cn/h.jsQgwadsmigaiG5"] },
+  { id: "p05", name: "TF口红超细管115事后红茶雾棕", aliases: ["TF", "口红", "唇釉", "哑光", "汤姆福特"], category: "口红", brand: "TF", unit: "g", image: "./assets/products/import-p05.webp", platformLinks: ["https://m.tb.cn/h.jtWjMy0", "https://m.tb.cn/h.jsQrpXC"] },
+  { id: "p06", name: "圣罗兰YSL裸粉管口红", aliases: ["YSL", "圣罗兰", "裸粉管口红", "口红"], category: "口红", brand: "YSL", unit: "g", image: "./assets/products/import-p06.webp", platformLinks: ["https://m.tb.cn/h.jtWwD4Y", "https://m.tb.cn/h.jIaAbyd"] },
+  { id: "p07", name: "珀莱雅红宝石水乳套装", aliases: ["珀莱雅红宝石", "红宝石水乳", "红宝石2.0"], category: "护肤套装", brand: "珀莱雅", unit: "ml", image: "./assets/products/import-p07.webp", platformLinks: ["https://v.douyin.com/A2wOIMJVHUg", "https://tao.hooos.com/goods_oKPDRPzOurtK9ON2wZzhD9efntN-ZWRNNbuRepxqyk7IM.html", "https://v.douyin.com/KcEPHwWO0NU", "https://v.douyin.com/IKllQfnVltA", "https://v.douyin.com/Dod9GW5Jp-Y"] },
+  { id: "p08", name: "兰蔻小白管防晒乳", aliases: ["兰蔻小白管", "兰蔻轻透水漾", "Aqua Gel"], category: "防晒", brand: "兰蔻", unit: "ml", image: "./assets/products/import-p08.webp", platformLinks: ["https://m.tb.cn/h.jIaJBfZ", "https://m.tb.cn/h.jIaG4VZ", "https://m.tb.cn/h.jsQEEit"] },
+  { id: "p09", name: "薇诺娜特护面膜", aliases: ["薇诺娜特护", "舒敏保湿特护面膜", "Winona特护面膜"], category: "面膜", brand: "薇诺娜", unit: "片", image: "./assets/products/import-p09.webp", platformLinks: ["https://m.tb.cn/h.js9vgo7", "https://e.tb.cn/h.jrRXTX9Iq22fMt1"] },
 ];
 
 export const rooms = [
