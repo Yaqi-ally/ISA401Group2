@@ -466,7 +466,7 @@ function openReceipt() {
           <span>LIVE OFFSET / SAME ITEM</span>
           <h2 id="compareDialogTitle">同款比价小票</h2>
           <p class="paper-product">${escapeHtml(activeProduct.name)}</p>
-          <p>${escapeHtml(snapshot.label)} · <time datetime="${snapshot.date}">${snapshot.date}</time> · 模拟报价</p>
+          <p>${escapeHtml(snapshot.label)} · <time datetime="${snapshot.date}">${snapshot.date}</time> · 人工采集价</p>
         </div>
         <span class="mechanism-stamp">已比较 ${lines.length} 条机制</span>
       </header>
@@ -474,7 +474,7 @@ function openReceipt() {
       ${receiptTable(lines, unit)}
       <footer class="mechanism-paper-foot">
         <span>异款赠品折算规则见上方口径选择。会员价、平台券未计入。</span>
-        <span>数据版本：${escapeHtml(snapshot.label)}；采集时间：${snapshot.date}。直播报价为演示数据。</span>
+        <span>数据版本：${escapeHtml(snapshot.label)}；采集时间：${snapshot.date}。直播报价为人工采集快照，非实时价格。</span>
         <button class="paper-back" type="button" data-return-to-search>← 返回调整选择</button>
       </footer>
     </article>`;
@@ -708,7 +708,7 @@ function renderRuleFallback(lines, unit, container, scene) {
   if (lines.some((line) => line.offer.shipping === null)) risks.push("有报价运费待核对。");
   if (lines.some((line) => line.unverifiedSize)) risks.push("有赠品容量未核实，相关报价未参与单位成本排名。");
   if (lines.some((line) => !getRoom(line.offer).official)) risks.push("部分渠道标记为非官方直播间；页面数据不能验证商品真伪。");
-  risks.push("页面没有保质期数据，送礼或囤货前应向商家核实。", "未计入会员价和平台券。", "这是演示数据，不代表实时报价。");
+  risks.push("页面没有保质期数据，送礼或囤货前应向商家核实。", "未计入会员价和平台券。", "报价为人工采集快照，非实时价格。");
   const data = {
     recommendation: best ? `${best.offer.name}当前折算单价最低，适合优先考虑单位成本的${scene}场景。` : "当前报价信息不足，先核对缺失数据。",
     conclusion: best ? `按代码计算的折算单价，${best.offer.name}最低：¥${best.unitCost.toFixed(2)}/${unit}。` : "可核对报价不足，暂时不能排序。",
