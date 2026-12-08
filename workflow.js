@@ -390,7 +390,6 @@ function receiptTable(lines, unit) {
     ["同款总量", "正装 + 同款赠品", (line) => `<b>${decimal.format(line.size)} ${unit}</b>${line.unverifiedSize ? "<small>已确认部分</small>" : ""}`],
     ["异款赠品估值", "", (line) => line.offer.gifts.filter((gift) => !gift.sameItemSize).map((gift) => `<p>${escapeHtml(gift.name)} ×${gift.quantity}：${money((giftEstimate(gift)?.price ?? gift.estimatedValue ?? 0) * gift.quantity)}</p>`).join("") || "—"],
     ["热度", "购买人数 ÷ 在线人数", (line) => { const rate = heatRate(line.offer); return rate === null ? "待采集" : `<b>${rate.toFixed(1)}%</b>`; }],
-    ["直播间入口", "点击打开直播间或商品页", (line) => `<a href="${escapeHtml(line.offer.liveUrl || resultUrl({ offer: line.offer.id }, pageUrl))}" target="_blank" rel="noopener">${escapeHtml(getRoom(line.offer).name)} ↗</a>`],
     ["赠品明细", "", (line) => giftList(line.offer.gifts, activeProduct)],
     ["下单条件", "", (line) => {
       const { offer } = line;
