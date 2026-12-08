@@ -50,7 +50,7 @@ function makeProductCard(product, list) {
   category.textContent = `${product.brand || product.aliases[0]} · ${product.category}`;
   const name = document.createElement("strong"); name.textContent = product.name;
   const meta = document.createElement("small");
-  meta.textContent = `规格 ${sizes.join("/")}${product.unit} · 最低折算单价 ${stats.minUnit === null ? "待核对" : `¥${stats.minUnit.toFixed(2)}/${product.unit}`} · ${stats.listings.length} 个直播间 · ◉ 真实直播`;
+  meta.textContent = `规格 ${sizes.join("/")}${product.unit} · 最低折算单价 ¥${stats.minUnit.toFixed(2)}/${product.unit} · ${stats.listings.length} 条同款机制`;
   const arrow = document.createElement("span");
   arrow.setAttribute("aria-hidden", "true");
   arrow.textContent = "↗";

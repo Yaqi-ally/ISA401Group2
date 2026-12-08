@@ -7,11 +7,7 @@ const productById = new Map(products.map((product) => [product.id, product]));
 export const getOffer = (id) => offerById.get(id);
 export const getProduct = (id) => productById.get(id);
 export const getRoom = (offer) => roomById.get(offer.roomId);
-export const isAvailable = (offer) => offer.status === "available" && getRoom(offer).status === "active";
-export const giftEstimate = (gift) => gift?.name && gift.estimatedValue != null
-  ? { name: gift.name, price: gift.estimatedValue }
-  : undefined;
-
+export const isAvailable = (offer) => offer.status === "available" && getRoom(offer)?.status === "active";
 export function resultUrl(params, pageUrl) {
   const url = new URL("./results.html", pageUrl);
   url.search = new URLSearchParams(params).toString();
@@ -37,7 +33,7 @@ export function searchProducts(query, pageUrl) {
       }
       if (url.origin !== pageUrl.origin || !linkPaths.includes(url.pathname)) continue;
       const offerId = url.searchParams.get("offer") || url.searchParams.get("id") || url.searchParams.get("itemId");
-      const offer = getOffer(offerId) || offers.find((item) => item.platformProductId && item.platformProductId === offerId);
+      const offer = getOffer(offerId);
       if (offer && isAvailable(offer)) return { products: [getProduct(offer.productId)], offer };
     }
     // 平台商品链接（淘宝/抖音短链等）：按“协议+域名+路径”匹配商品档案，追踪参数不参与比较
@@ -74,44 +70,40 @@ export function searchProducts(query, pageUrl) {
   return { products: ranked.map((result) => result.product), unrecognizedLink: sharedUrls.length > 0 };
 }
 
-export function offersForProduct(productId, sort = "heat", method = "equivalent") {
+export function offersForProduct(productId, sort = "heat") {
   return offers
     .filter((offer) => offer.productId === productId && isAvailable(offer))
     .sort((first, second) => {
-      const a = measureOffer(first, method);
-      const b = measureOffer(second, method);
+      const a = measureOffer(first);
+      const b = measureOffer(second);
       if (sort === "unit") return (a.unitCost ?? Infinity) - (b.unitCost ?? Infinity);
       if (sort === "price") return (a.outlay ?? Infinity) - (b.outlay ?? Infinity);
-      if (sort === "heat") return (heatRate(second) ?? -1) - (heatRate(first) ?? -1);
-      return (getRoom(second).followers ?? 0) - (getRoom(first).followers ?? 0);
+      return (heatRate(second) ?? -1) - (heatRate(first) ?? -1);
     });
 }
 
 export function heatRate(offer) {
   const room = getRoom(offer);
-  return Number.isFinite(offer.buyers) && Number.isFinite(room.online) && room.online > 0
+  return Number.isFinite(offer.buyers) && room && Number.isFinite(room.online) && room.online > 0
     ? offer.buyers / room.online * 100 : null;
 }
 
-export function measureOffer(offer, method = "equivalent") {
+export function measureOffer(offer) {
   const purchasedSize = offer.itemSizes.reduce((total, size) => total + size, 0);
   const otherGifts = offer.gifts.filter((gift) => !gift.sameItemSize);
-  const otherGiftValue = otherGifts.reduce((total, gift) => total + (giftEstimate(gift)?.price ?? gift.estimatedValue ?? 0) * gift.quantity, 0);
-  const otherGiftSize = otherGifts.reduce((total, gift) => total + (gift.equivalentSize ?? 0) * gift.quantity, 0);
+  const otherGiftValue = otherGifts.reduce((total, gift) => total + gift.estimatedValue * gift.quantity, 0);
   const size = offer.gifts.reduce(
-    (total, gift) => total + (gift.sameItemSize ?? (method === "equivalent" ? gift.equivalentSize ?? 0 : 0)) * gift.quantity,
+    (total, gift) => total + (gift.sameItemSize ?? 0) * gift.quantity,
     purchasedSize,
   );
   const outlay = offer.shipping === null ? null : offer.price + offer.shipping;
-  // 与导入器口径一致：仅“完全无法核实”的赠品（无同款容量也无估值）阻塞单价
   const unverifiedSize = offer.gifts.some((gift) => gift.sameItemSize === null && gift.estimatedValue == null);
-  const effectiveOutlay = outlay === null ? null : Math.max(0, outlay - (method === "deduct" ? otherGiftValue : 0));
-  const unitCost = effectiveOutlay === null || unverifiedSize || size <= 0 ? null : effectiveOutlay / size;
-  return { size, purchasedSize, otherGiftSize, otherGiftValue, effectiveOutlay, outlay, unitCost, unverifiedSize };
+  const unitCost = outlay === null || unverifiedSize || size <= 0 ? null : outlay / size;
+  return { size, purchasedSize, otherGiftValue, outlay, unitCost, unverifiedSize };
 }
 
-export function buildReceipt(selected, method = "equivalent") {
-  const lines = selected.map((offer) => ({ offer, ...measureOffer(offer, method) }));
+export function buildReceipt(selected) {
+  const lines = selected.map((offer) => ({ offer, ...measureOffer(offer) }));
   const verifiedUnitCosts = lines.filter((line) => line.unitCost !== null);
   const verifiedOutlays = lines.filter((line) => line.outlay !== null);
   const bestUnit = Math.min(...verifiedUnitCosts.map((line) => line.unitCost));
@@ -141,7 +133,6 @@ export function buildReceipt(selected, method = "equivalent") {
             sameSampleSize: line.offer.gifts.reduce((sum, gift) => sum + (gift.sameItemSize ?? 0) * gift.quantity, 0)
               - cheapest.offer.gifts.reduce((sum, gift) => sum + (gift.sameItemSize ?? 0) * gift.quantity, 0),
             otherGiftValue: line.otherGiftValue - cheapest.otherGiftValue,
-            otherGiftSize: line.otherGiftSize - cheapest.otherGiftSize,
           }
         : null,
       partialUnitRanking,
