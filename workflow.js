@@ -89,7 +89,6 @@ function offerCard(offer) {
         <p>运费：${offer.shipping === null ? "待核对" : offer.shipping === 0 ? "包邮" : money(offer.shipping)}</p>
       </details>
       <div class="demo-offer-actions">
-        <a href="${escapeHtml(resultUrl({ offer: offer.id }, pageUrl))}" target="_blank" rel="noopener">商品链接 <span aria-hidden="true">↗</span><span class="demo-a11y">（新标签页）</span></a>
         <label class="offer-pick">
           <input class="demo-a11y" type="checkbox" data-toggle-offer="${id}" aria-label="选择${escapeHtml(offer.name)}" />
           <span class="offer-pick-box" aria-hidden="true">✓</span>
