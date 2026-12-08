@@ -8,13 +8,9 @@ export const getOffer = (id) => offerById.get(id);
 export const getProduct = (id) => productById.get(id);
 export const getRoom = (offer) => roomById.get(offer.roomId);
 export const isAvailable = (offer) => offer.status === "available" && getRoom(offer).status === "active";
-export const giftEstimates = [
-  { id: "lancome-pouch", name: "兰蔻随行化妆包", price: 39, basis: "同类收纳包参考价", updated: "2026-12-01" },
-  { id: "pouch", name: "随行化妆包", price: 29, basis: "同类收纳包参考价", updated: "2026-12-01" },
-  { id: "mask", name: "保湿面膜", price: 12, basis: "单片参考价", updated: "2026-12-01" },
-];
-export const giftEstimate = (gift) => giftEstimates.find((entry) => entry.id === gift.id)
-  ?? (gift?.estimatedValue != null && gift?.name ? { name: gift.name, price: gift.estimatedValue, basis: "采集表估值", updated: "2026-12-07" } : undefined);
+export const giftEstimate = (gift) => gift?.name && gift.estimatedValue != null
+  ? { name: gift.name, price: gift.estimatedValue }
+  : undefined;
 
 export function resultUrl(params, pageUrl) {
   const url = new URL("./results.html", pageUrl);
