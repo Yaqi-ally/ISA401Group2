@@ -652,7 +652,7 @@ async function requestAiAnalysis(question = "") {
       return;
     }
     streamNode.hidden = true;
-    renderRuleFallback(lines, activeProduct.unit, structuredNode, sceneValue());
+    renderRuleFallback(lines, activeProduct.unit, structuredNode, selectedScene);
     statusNode.textContent = `${error.message} 已切换为本地规则建议。`;
   }
 }
