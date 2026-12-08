@@ -13,7 +13,8 @@ export const giftEstimates = [
   { id: "pouch", name: "随行化妆包", price: 29, basis: "同类收纳包参考价", updated: "2026-12-01" },
   { id: "mask", name: "保湿面膜", price: 12, basis: "单片参考价", updated: "2026-12-01" },
 ];
-export const giftEstimate = (gift) => giftEstimates.find((entry) => entry.id === gift.id);
+export const giftEstimate = (gift) => giftEstimates.find((entry) => entry.id === gift.id)
+  ?? (gift?.estimatedValue != null && gift?.name ? { name: gift.name, price: gift.estimatedValue, basis: "采集表估值", updated: "2026-12-07" } : undefined);
 
 export function resultUrl(params, pageUrl) {
   const url = new URL("./results.html", pageUrl);
